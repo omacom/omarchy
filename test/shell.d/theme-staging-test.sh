@@ -10,6 +10,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
+require_command omarchy-wallpaper-clean
+
 test_tmp=$(mktemp -d)
 # The theme picker draws thumbnails in the background, which may still add files.
 trap 'until rm -rf "$test_tmp" 2>/dev/null; do sleep 0.1; done' EXIT
@@ -21,8 +23,9 @@ mkdir -p "$state" "$themes"
 
 marker="omarchy-theme-staging-marker"
 
+# The commands in $test_tmp/stub go ahead of the real ones.
 set_theme() {
-  HOME="$home" OMARCHY_PATH="$ROOT" \
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$PATH" \
     OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 \
     XDG_RUNTIME_DIR="$test_tmp" \
     bash "$ROOT/bin/omarchy-theme-set" "$@" 2>"$test_tmp/stderr" || return $?
@@ -66,9 +69,17 @@ color7 = "#a9b1d6"
 TOML
 }
 
+# An installed theme's wallpapers are decoded while staging, so they are real.
+write_image() {
+  local image
+  for image in "$@"; do
+    base64 -d >"$image" <<<"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=="
+  done
+}
+
 # A theme that ships everything it is not allowed to ship.
 hostile="$themes/hostile"
-mkdir -p "$hostile/backgrounds" "$hostile/.git"
+mkdir -p "$hostile/backgrounds" "$hostile/splash" "$hostile/.git"
 write_colors "$hostile/colors.toml"
 touch "$hostile/light.mode"
 printf 'os.execute("%s")\n' "$marker" >"$hostile/hyprland.lua"
@@ -82,9 +93,18 @@ printf '{}\n' >"$hostile/vscode.json"
 printf 'Yaru-red\n' >"$hostile/icons.theme"
 printf 'theme[main_bg]="#000000"\n' >"$hostile/btop.theme"
 printf 'png\n' >"$hostile/preview.png"
-printf 'png\n' >"$hostile/backgrounds/1-real.png"
+write_image "$hostile/backgrounds/1-real.png"
+magick -size 8x8 xc:red -set comment "$marker" "$hostile/backgrounds/2-photo.jpg"
+magick -size 8x8 xc:green -set comment "$marker" "$hostile/splash/unlock.png"
+printf '%s\n' "$marker" >"$hostile/splash/shutdown.png"
+cp "$hostile/backgrounds/2-photo.jpg" "$hostile/preview.jpg"
+printf '%s\n' "$marker" >"$hostile/backgrounds/3-fake.png"
+head -c 200 "$hostile/backgrounds/2-photo.jpg" >"$hostile/backgrounds/4-cut.jpg"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n' >"$hostile/backgrounds/5-svg.png"
+printf 'video\n' >"$hostile/backgrounds/6-loop.mp4"
 printf '%s\n' "$marker" >"$hostile/backgrounds/payload.sh"
-printf '# notes\n' >"$hostile/README.md"
+printf '%s\n' "$marker" >"$hostile/backgrounds/"$'\e]0;evil\a.png'
+printf '# notes\n' | tee "$hostile/README.md" >"$hostile/backgrounds/README.md"
 ln -s /etc/hostname "$hostile/unlock.png"
 
 set_theme hostile || fail "omarchy-theme-set applies a theme that ships disallowed files"
@@ -94,6 +114,22 @@ grep -q '#7aa2f7' "$(staged colors.toml)" || fail "the staged colors.toml is the
 assert_staged light.mode "the light mode marker is staged"
 assert_staged preview.png "the theme's preview image is staged"
 assert_staged backgrounds/1-real.png "an image in backgrounds/ is staged"
+grep -aq "$marker" "$hostile/backgrounds/2-photo.jpg" || fail "the fixture photo carries the marker"
+assert_staged backgrounds/2-photo.jpg "a photo keeps its name"
+[[ $(file -b --mime-type "$(staged backgrounds/2-photo.jpg)") == "image/png" ]] || fail "a photo is staged as a re-encoded copy"
+assert_no_marker backgrounds/2-photo.jpg "a photo is staged without its metadata"
+grep -aq "$marker" "$hostile/splash/unlock.png" || fail "the fixture splash picture carries the marker"
+assert_staged splash/unlock.png "a usable splash picture is staged"
+assert_no_marker splash/unlock.png "a splash picture is staged without its metadata"
+assert_not_staged splash/shutdown.png "a broken splash picture is not staged"
+grep -q "splash/shutdown.png" "$test_tmp/stderr" || fail "omarchy-theme-set names a splash picture it left out" "$(cat "$test_tmp/stderr")"
+assert_staged backgrounds/6-loop.mp4 "a video is staged as it is"
+for unusable in 3-fake.png 4-cut.jpg 5-svg.png payload.sh; do
+  assert_not_staged "backgrounds/$unusable" "$unusable is not staged, as it can't be decoded safely"
+  grep -q "backgrounds/$unusable" "$test_tmp/stderr" || fail "omarchy-theme-set names the wallpaper $unusable it left out"
+done
+grep -q "4-cut.jpg': invalid image" "$test_tmp/stderr" || fail "omarchy-theme-set says why it left a wallpaper out" "$(cat "$test_tmp/stderr")"
+! grep -q $'\e' "$test_tmp/stderr" || fail "a wallpaper's name can't send the terminal control codes" "$(cat -v "$test_tmp/stderr")"
 
 assert_not_staged unlock.png "a symlink is not followed out of the theme"
 assert_not_staged vscode.json "vscode.json names an extension to install and is not staged"
@@ -119,6 +155,27 @@ grep -q 'hyprland.lua' "$test_tmp/stderr" || fail "omarchy-theme-set names the f
 ! grep -q 'README.md' "$test_tmp/stderr" || fail "omarchy-theme-set does not report a theme's documentation"
 
 pass "an installed theme keeps its colour and loses everything that runs code"
+
+# Decoding every wallpaper again would make each theme switch wait for it.
+mkdir "$test_tmp/stub"
+printf '#!/bin/bash\necho "$1" >>"%s"\nexec "%s" "$@"\n' "$test_tmp/decoded" "$(command -v omarchy-wallpaper-clean)" >"$test_tmp/stub/omarchy-wallpaper-clean"
+chmod +x "$test_tmp/stub/omarchy-wallpaper-clean"
+set_theme hostile && [[ -s $test_tmp/decoded ]] || fail "a theme's wallpapers are decoded when it is first set"
+rm "$test_tmp/decoded"
+set_theme hostile && [[ ! -e $test_tmp/decoded ]] || fail "a theme's wallpapers are decoded once" "$(cat "$test_tmp/decoded")"
+
+pass "setting an installed theme again uses the wallpapers it already cleaned"
+
+# Only what the cleaner wrote is staged, so a wallpaper it never got to is left
+# out rather than staged as it came.
+printf '#!/bin/bash\n' >"$test_tmp/stub/omarchy-theme-bg-clean"
+chmod +x "$test_tmp/stub/omarchy-theme-bg-clean"
+set_theme hostile || fail "omarchy-theme-set applies a theme whose wallpapers can't be cleaned"
+assert_not_staged backgrounds/2-photo.jpg "a wallpaper that was not cleaned is not staged"
+grep -q "backgrounds/2-photo.jpg" "$test_tmp/stderr" || fail "a wallpaper that was not cleaned is named" "$(cat "$test_tmp/stderr")"
+rm -r "$test_tmp/stub"
+
+pass "an installed theme's original wallpapers are never staged"
 
 # A theme's files are staged verbatim, so a symlinked one would stage a copy
 # of whatever it points at.
@@ -213,6 +270,35 @@ set_theme mine-link || fail "omarchy-theme-set applies a symlinked working copy"
 grep -q "$marker" "$(staged hyprland.lua)" || fail "a symlinked working copy is the user's own"
 
 pass "a symlinked working copy is the user's own"
+
+# The theme picker decodes a preview in the shell until it has a thumbnail.
+write_image "$mine/preview.png"
+mkdir "$test_tmp/stub"
+printf '#!/bin/bash\n' >"$test_tmp/stub/omarchy-menu-images"
+chmod +x "$test_tmp/stub/omarchy-menu-images"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+rm -r "$test_tmp/stub"
+previews="$home/.cache/omarchy/theme-selector/previews"
+[[ $(cd "$previews" && echo hostile.*) == "hostile.jpg" && ! -L $previews/hostile.jpg ]] || fail "an installed theme's preview is the first image that can be cleaned" "$(ls -l "$previews")"
+[[ $(file -b --mime-type "$previews/hostile.jpg") == "image/png" ]] && ! grep -q "$marker" "$previews/hostile.jpg" || fail "an installed theme's preview is a cleaned copy"
+[[ $(readlink "$previews/mine.png") == "$mine/preview.png" ]] || fail "the user's own preview is shown as it is" "$(ls -l "$previews")"
+
+# Overwriting an installed theme's preview in place must refresh its cleaned copy
+# even when the theme directory's mtime is unchanged.
+before_hash=$(sha256sum "$previews/hostile.jpg" | cut -d' ' -f1)
+dir_mtime=$(stat -c '%.9Y' "$hostile")
+magick -size 16x16 xc:blue "$test_tmp/new-preview.jpg"
+cat "$test_tmp/new-preview.jpg" >"$hostile/preview.jpg"
+[[ $(stat -c '%.9Y' "$hostile") == "$dir_mtime" ]] || fail "overwriting preview.jpg in place leaves the theme directory mtime unchanged"
+mkdir "$test_tmp/stub"
+printf '#!/bin/bash\n' >"$test_tmp/stub/omarchy-menu-images"
+chmod +x "$test_tmp/stub/omarchy-menu-images"
+HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$PATH" bash "$ROOT/bin/omarchy-theme-switcher" --print-rows
+rm -r "$test_tmp/stub"
+after_hash=$(sha256sum "$previews/hostile.jpg" | cut -d' ' -f1)
+[[ $after_hash != "$before_hash" ]] || fail "overwriting an installed theme's preview in place refreshes the cleaned copy"
+
+pass "the theme picker shows an installed theme by a cleaned copy"
 
 # The name is joined into paths that get removed and copied into.
 for name in .. . "../../evil"; do
@@ -361,7 +447,7 @@ pass "every file Omarchy generates is classified as code or colour"
 
 whole="$themes/whole"
 mkdir -p "$whole/.git" "$whole/backgrounds/light" "$whole/backgrounds/dark"
-touch "$whole/backgrounds/light/day.png" "$whole/backgrounds/dark/night.png" "$whole/backgrounds/shared.png"
+write_image "$whole/backgrounds/light/day.png" "$whole/backgrounds/dark/night.png" "$whole/backgrounds/shared.png"
 write_colors "$whole/colors.toml"
 printf '[menu]\ntext = "#%s"\n' "0ldf11" >"$whole/shell.toml"
 cat >"$whole/theme.toml" <<'TOML'
@@ -490,7 +576,7 @@ mode_of toggle || fail "omarchy-theme-mode switches to the other mode" "$(cat "$
 grep -qx 'background = "#fafafa"' "$(staged colors.toml)" && grep -qx 'accent = "#7aa2f7"' "$(staged colors.toml)" || fail "a mode's colors go over the shared ones"
 grep -q '\["rounding"\] = 4,' "$(staged hyprland.lua)" && grep -q '\["gaps_out"\] = { \["top"\] = 56' "$(staged hyprland.lua)" || fail "any section can differ by mode"
 [[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
-touch "$whole/backgrounds/zoo.png" "$home/own.png" # shared.png and zoo.png come in both modes, own.png is the user's
+write_image "$whole/backgrounds/zoo.png" "$home/own.png" # shared.png and zoo.png come in both modes, own.png is the user's
 for kept in "$state/theme/backgrounds/shared.png" "$home/own.png"; do
   mode_of dark && ln -sfn "$kept" "$state/background" && mode_of light && mode_of dark && mode_of light &&
     [[ $(readlink "$state/background") == "$kept" ]] || fail "a mode switch keeps a wallpaper the other mode has" "$(readlink "$state/background")"

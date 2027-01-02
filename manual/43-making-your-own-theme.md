@@ -77,7 +77,9 @@ What gets dropped from an installed theme, and why:
 | The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
-Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds, the previews, and any icons, cursors, screensaver and fonts are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
+Unless the theme has a `theme.toml`, everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the usable backgrounds and previews, and any icons, cursors, screensaver and fonts are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
+
+Pictures among the backgrounds, splash screens and previews are shown as cleaned copies, so the desktop never opens the files that came with the theme. They can be JPEG, PNG, GIF, BMP or WebP, at sizes that go well past an 8K screen. `omarchy theme set` names any it can't use, and says why.
 
 Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.
 

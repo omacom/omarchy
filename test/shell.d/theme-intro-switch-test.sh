@@ -5,6 +5,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/theme-core.sh"
 
+require_command omarchy-wallpaper-clean
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 home="$test_tmp/home"
@@ -201,7 +203,7 @@ pass "background changes go to the shell, or straight to the link without it"
 
 cp "$sky" "$test_tmp/-sky.webp"
 (cd "$test_tmp" && set_background -sky.webp)
-grep -Fxq "shell: shell switchBackground $test_tmp/-sky.webp " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+grep -Eq "^shell: shell switchBackground $home/\.local/state/omarchy/selected-backgrounds/[0-9a-f]+/-sky\.webp $" "$log" || fail "the shell receives the cleaned path of a dash-prefixed background" "$(cat "$log")"
 pass "background set accepts a filename starting with a dash"
 
 # Non-media files and audio-only files are refused before the link is touched
@@ -226,6 +228,49 @@ audio_only="$test_tmp/audio-only.wav"
 ffmpeg -v error -y -f lavfi -i anullsrc=r=8000:cl=mono -t 0.1 "$audio_only" </dev/null
 reject_background "$audio_only" "audio-only media file"
 pass "non-media files and audio-only files are rejected as backgrounds"
+
+# Qt decodes inside the shell, so an image from outside the theme's folders is
+# shown as a cleaned copy, which still finds the intro beside the original.
+outside="$test_tmp/outside"
+mkdir -p "$outside/intros"
+magick -size 8x8 xc:red "$outside/photo.jpg"
+printf 'intro\n' >"$outside/intros/photo.mp4"
+TEST_OLD_SHELL=true set_background "$outside/photo.jpg"
+copy=$(readlink "$state/background")
+[[ $copy == "$home/.local/state/omarchy/selected-backgrounds/"*/photo.jpg && $(file -b --mime-type "$copy") == "image/png" ]] || fail "an outside image is shown as a cleaned copy" "$copy"
+set_background "$outside/photo.jpg"
+grep -Fxq "shell: shell switchBackground $copy ${copy%/*}/intros/photo.mp4" "$log" || fail "a cleaned copy keeps its intro" "$(cat "$log")"
+other_outside="$test_tmp/other-outside"
+mkdir -p "$other_outside"
+cp "$outside/photo.jpg" "$other_outside/photo.jpg"
+TEST_OLD_SHELL=true set_background "$other_outside/photo.jpg"
+other_copy=$(readlink "$state/background")
+[[ $other_copy != "$copy" && $(readlink "${copy%/*}/intros") == "$outside/intros" ]] || fail "identical images from different folders keep separate intro links" "$other_copy"
+set_background "$other_outside/photo.jpg"
+grep -Fxq "shell: shell switchBackground $other_copy " "$log" || fail "an identical image in another folder does not inherit the first folder's intro" "$(cat "$log")"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n' >"$outside/drawing.svg"
+set_background "$outside/drawing.svg"
+grep -Fxq "shell: shell switchBackground $outside/drawing.svg " "$log" || fail "a format the cleaner does not read is still the user's choice" "$(cat "$log")"
+pass "an image from outside the theme is shown as a cleaned copy"
+
+# Whatever goes wrong with a pick, the copy on screen has to stay.
+refuse_image() {
+  ! HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$1" </dev/null >/dev/null 2>"$test_tmp/stderr" || fail "$2 is refused"
+  [[ -f $copy && $(readlink "$state/background") == "$copy" ]] || fail "$2 leaves the current background as it was"
+}
+ln -nsf "$copy" "$state/background"
+magick -size 20000x1 xc:red "$outside/wide.png"
+refuse_image "$outside/wide.png" "an image over the limits"
+grep -Fq "Not a usable image: '$outside/wide.png': over limits" "$test_tmp/stderr" || fail "a refused image is named with the reason" "$(cat "$test_tmp/stderr")"
+for command in sha256sum omarchy-theme-bg-clean; do
+  printf '#!/bin/bash\nexit 1\n' >"$commands/$command"
+  chmod +x "$commands/$command"
+  refuse_image "$outside/photo.jpg" "an image $command fails on"
+  rm "$commands/$command"
+done
+ln -nsf "$sky" "$state/background"
+pass "a refused image leaves the current background and its copy alone"
 
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.
