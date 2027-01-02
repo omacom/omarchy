@@ -433,7 +433,33 @@ grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm exec
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip N1x leaves"
 ! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
+grep -qx 'hardware/dell/fix-dell-g15-5515-hibernate.sh' <<<"$hw_x86" || fail "x86 execution must keep the Dell G15 5515 leaf"
+! grep -qx 'hardware/dell/fix-dell-g15-5515-hibernate.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip the Dell G15 5515 leaf"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
+
+run_dell_hibernate() (
+  PATH="$1:$ROOT/bin:$PATH"
+  local product=$2 OMARCHY_SLEEP_CONFIG_DIR=$3
+  omarchy-hw-match() { grep -qi -- "$1" <<<"$product"; }
+  source "$ROOT/install/hardware/dell/fix-dell-g15-5515-hibernate.sh"
+)
+
+sleep_dir="$test_tmp/sleep.conf.d"
+conf="$sleep_dir/dell-g15-5515-hibernate.conf"
+expected=$'[Sleep]\nHibernateMode=shutdown'
+run_dell_hibernate "$hw_x86_bin" "Dell G15 5515" "$sleep_dir"
+[[ -f $conf && $(<"$conf") == "$expected" ]] || fail "Dell G15 5515 must use shutdown mode"
+run_dell_hibernate "$hw_x86_bin" "Dell G15 5515" "$sleep_dir"
+[[ $(<"$conf") == "$expected" ]] || fail "reapplying the Dell G15 5515 fix must keep the same drop-in"
+pass "Dell G15 5515 uses shutdown mode on repeated installs"
+
+run_dell_hibernate "$hw_x86_bin" "Dell G15 5530" "$test_tmp/other-model"
+[[ ! -e $test_tmp/other-model ]] || fail "leaf must skip Dell G15 5530"
+pass "leaf skips other Dell G15 models"
+
+run_dell_hibernate "$hw_qcom_bin" "Dell G15 5515" "$test_tmp/non-x86"
+[[ ! -e $test_tmp/non-x86 ]] || fail "leaf must skip non-x86 platforms"
+pass "leaf skips non-x86 platforms"
 
 # install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
 rocm_pci_amd="$test_tmp/pci-amd"
