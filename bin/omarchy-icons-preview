@@ -17,7 +17,7 @@ WIDTH=2560
 HEIGHT=1440
 CONTENT_WIDTH=1960
 CONTENT_HEIGHT=1220
-COLUMNS=9
+GRID_COLUMNS=9
 ICON=176
 
 if [[ ! -d $SET_DIR || -z $PREVIEW ]]; then
@@ -60,5 +60,5 @@ done
 background=$(omarchy-theme-color --file "$THEME/colors.toml" background "#1a1b26")
 
 mkdir -p "$(dirname "$PREVIEW")"
-magick montage "${icons[@]}" -background "$background" -geometry +20+12 -tile "${COLUMNS}x" miff:- |
+magick montage "${icons[@]}" -background "$background" -geometry +20+12 -tile "${GRID_COLUMNS}x" miff:- |
   magick - -background "$background" -resize "${CONTENT_WIDTH}x${CONTENT_HEIGHT}>" -gravity center -extent "${WIDTH}x${HEIGHT}" -strip -depth 8 -define png:compression-level=9 "$PREVIEW"
