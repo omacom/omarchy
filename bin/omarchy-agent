@@ -412,6 +412,12 @@ amp)
     command=(amp --dangerously-allow-all)
   fi
   ;;
+vibe)
+  # --yolo approves every tool call in the interactive session too. A prompt
+  # passed after -- opens as the first interactive message, unlike --prompt.
+  command=(vibe --yolo)
+  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
+  ;;
 *)
   echo "Unsupported default agent: $agent" >&2
   exit 1
