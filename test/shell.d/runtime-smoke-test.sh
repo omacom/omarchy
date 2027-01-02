@@ -198,10 +198,129 @@ Item {
     function probeOwnService(): string {
       var service = root.bar && root.bar.shell
         ? root.bar.shell.firstPartyServiceFor("omarchy.media") : null
+      var battery = root.bar && root.bar.shell
+        ? root.bar.shell.firstPartyServiceFor("omarchy.battery") : null
       return JSON.stringify({
         reachable: !!service,
-        marker: service ? String(service.marker || "") : ""
+        marker: service ? String(service.marker || "") : "",
+        batteryBlocked: battery === null
       })
+    }
+  }
+}
+QML
+
+# A clone of the built-in battery service provides deterministic usage, power
+# profile, and charge-limit state for exercising the real battery proxies.
+battery_clone_id="acme.battery-clone"
+battery_clone_dir="$SCRATCH_HOME/.config/omarchy/plugins/$battery_clone_id"
+mkdir -p "$battery_clone_dir"
+cat >"$battery_clone_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$battery_clone_id",
+  "name": "Battery Clone",
+  "version": "1.0.0",
+  "kinds": ["service"],
+  "keepLoaded": true,
+  "entryPoints": {"service": "Service.qml"},
+  "omarchy": {"clonedFrom": "omarchy.battery"}
+}
+JSON
+cat >"$battery_clone_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var usage: ({ "100": { screen: 600, plugged: 0, start: 80, end: 76 } })
+  property string activePowerProfile: "balanced"
+  property int chargeLimitSignals: 1
+  property int refreshCalls: 0
+  property int usageUpdates: 0
+
+  function refreshPowerProfile() {
+    root.refreshCalls++
+    root.activePowerProfile = "performance-" + root.refreshCalls
+  }
+
+  function recordUsage(save) { return save }
+  function setScreenOn(on) { return on }
+
+  IpcHandler {
+    target: "acme-battery-clone-service"
+
+    function updateUsage(): string {
+      root.usageUpdates++
+      root.usage = ({ "101": { screen: 1200 + root.usageUpdates * 600, plugged: 300, start: 76, end: 70 } })
+      root.chargeLimitSignals++
+      return "ok"
+    }
+
+    function state(): string {
+      return JSON.stringify({
+        refreshCalls: root.refreshCalls,
+        activePowerProfile: root.activePowerProfile,
+        chargeLimitSignals: root.chargeLimitSignals
+      })
+    }
+  }
+}
+QML
+
+# A clone of the built-in power widget exercises scopedPluginShellForId under
+# the trusted bar: it receives the narrow battery proxy and no other services.
+power_clone_id="acme.power-clone"
+power_clone_dir="$SCRATCH_HOME/.config/omarchy/plugins/$power_clone_id"
+mkdir -p "$power_clone_dir"
+cat >"$power_clone_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$power_clone_id",
+  "name": "Power Clone",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "BarWidget.qml"},
+  "barWidget": {"defaultSection": "right"},
+  "omarchy": {"clonedFrom": "omarchy.power"}
+}
+JSON
+cat >"$power_clone_dir/BarWidget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var bar: null
+
+  IpcHandler {
+    target: "acme-power-clone-widget"
+    function probeBatteryProxy(): string {
+      var shellApi = root.bar ? root.bar.shell : null
+      var battery = shellApi ? shellApi.firstPartyServiceFor("omarchy.battery") : null
+      var idle = shellApi ? shellApi.firstPartyServiceFor("omarchy.idle") : null
+      return JSON.stringify({
+        reachable: !!battery,
+        usageObject: !!battery && typeof battery.usage === "object" && battery.usage !== null,
+        usage: battery ? battery.usage : null,
+        activePowerProfile: battery ? battery.activePowerProfile : "",
+        activePowerProfileString: !!battery && typeof battery.activePowerProfile === "string",
+        chargeLimitSignals: battery ? battery.chargeLimitSignals : -1,
+        chargeLimitSignalsNumber: !!battery && typeof battery.chargeLimitSignals === "number",
+        refreshPowerProfileFunction: !!battery && typeof battery.refreshPowerProfile === "function",
+        narrowSurface: !!battery
+          && typeof battery.recordUsage === "undefined"
+          && typeof battery.setScreenOn === "undefined",
+        idleBlocked: idle === null
+      })
+    }
+
+    function refreshPowerProfile(): string {
+      var shellApi = root.bar ? root.bar.shell : null
+      var battery = shellApi ? shellApi.firstPartyServiceFor("omarchy.battery") : null
+      if (!battery || typeof battery.refreshPowerProfile !== "function") return "missing"
+      battery.refreshPowerProfile()
+      return "ok"
     }
   }
 }
@@ -267,6 +386,60 @@ Item {
       return JSON.stringify({ reachable: !!service, enabled: service ? service.enabled === true : false })
     }
 
+    function probeBatteryProxy(): string {
+      function hasBatterySurface(service) {
+        return !!service
+          && typeof service.usage === "object" && service.usage !== null
+          && typeof service.activePowerProfile === "string"
+          && typeof service.chargeLimitSignals === "number"
+          && typeof service.refreshPowerProfile === "function"
+          && typeof service.recordUsage === "undefined"
+          && typeof service.setScreenOn === "undefined"
+      }
+
+      var barBattery = root.shell
+        ? root.shell.firstPartyServiceFor("omarchy.battery") : null
+      var powerEntry = root.shell
+        && typeof root.shell.pluginShellForBarEntry === "function"
+        ? root.shell.pluginShellForBarEntry("probe-power", "omarchy.power") : null
+      var powerBattery = powerEntry
+        ? powerEntry.firstPartyServiceFor("omarchy.battery") : null
+      var powerIdle = powerEntry
+        ? powerEntry.firstPartyServiceFor("omarchy.idle") : null
+      var clockEntry = root.shell
+        && typeof root.shell.pluginShellForBarEntry === "function"
+        ? root.shell.pluginShellForBarEntry("probe-clock", "omarchy.clock") : null
+      var clockBattery = clockEntry
+        ? clockEntry.firstPartyServiceFor("omarchy.battery") : null
+      return JSON.stringify({
+        barBatteryReachable: !!barBattery,
+        barBatterySurface: hasBatterySurface(barBattery),
+        barUsage: barBattery ? barBattery.usage : null,
+        barActivePowerProfile: barBattery ? barBattery.activePowerProfile : "",
+        barChargeLimitSignals: barBattery ? barBattery.chargeLimitSignals : -1,
+        powerEntryFacade: !!powerEntry,
+        powerBatteryReachable: !!powerBattery,
+        powerBatterySurface: hasBatterySurface(powerBattery),
+        powerUsage: powerBattery ? powerBattery.usage : null,
+        powerActivePowerProfile: powerBattery ? powerBattery.activePowerProfile : "",
+        powerChargeLimitSignals: powerBattery ? powerBattery.chargeLimitSignals : -1,
+        powerIdleBlocked: powerIdle === null,
+        clockEntryFacade: !!clockEntry,
+        clockBatteryBlocked: clockBattery === null
+      })
+    }
+
+    function refreshPowerEntryProfile(): string {
+      var powerEntry = root.shell
+        && typeof root.shell.pluginShellForBarEntry === "function"
+        ? root.shell.pluginShellForBarEntry("probe-power", "omarchy.power") : null
+      var powerBattery = powerEntry
+        ? powerEntry.firstPartyServiceFor("omarchy.battery") : null
+      if (!powerBattery || typeof powerBattery.refreshPowerProfile !== "function") return "missing"
+      powerBattery.refreshPowerProfile()
+      return "ok"
+    }
+
     function probeMediaWidgetSummon(): string {
       var entryFacade = root.shell
         && typeof root.shell.pluginShellForBarEntry === "function"
@@ -295,8 +468,19 @@ Item {
   id: root
   property var shell: null
   property var retainedShell: null
+  property var retainedPowerBattery: null
+  property bool retainedCaptured: false
 
-  onShellChanged: if (!retainedShell && shell) retainedShell = shell
+  onShellChanged: {
+    if (!retainedCaptured && shell) {
+      retainedCaptured = true
+      retainedShell = shell
+      var entry = typeof shell.pluginShellForBarEntry === "function"
+        ? shell.pluginShellForBarEntry("cap-power", "omarchy.power") : null
+      if (entry && typeof entry.firstPartyServiceFor === "function")
+        retainedPowerBattery = entry.firstPartyServiceFor("omarchy.battery")
+    }
+  }
 
   function mutationAllowed(candidate) {
     if (!candidate) return false
@@ -308,12 +492,36 @@ Item {
     }
   }
 
+  function batteryServiceAllowed(candidate) {
+    if (!candidate) return false
+    try {
+      return typeof candidate.firstPartyServiceFor === "function"
+        && candidate.firstPartyServiceFor("omarchy.battery") !== null
+    } catch (e) {
+      return false
+    }
+  }
+
+  function proxyAlive(proxy) {
+    if (!proxy) return false
+    try {
+      return typeof proxy.refreshPowerProfile === "function"
+        && typeof proxy.chargeLimitSignals === "number"
+    } catch (e) {
+      return false
+    }
+  }
+
   IpcHandler {
     target: "acme-review-capability"
     function probe(): string {
       return JSON.stringify({
+        currentShellPresent: !!root.shell,
         currentAllowed: root.mutationAllowed(root.shell),
-        retainedAllowed: root.mutationAllowed(root.retainedShell)
+        retainedAllowed: root.mutationAllowed(root.retainedShell),
+        currentBatteryAllowed: root.batteryServiceAllowed(root.shell),
+        retainedBatteryAllowed: root.batteryServiceAllowed(root.retainedShell),
+        retainedEntryBatteryAlive: root.proxyAlive(root.retainedPowerBattery)
       })
     }
   }
@@ -886,12 +1094,85 @@ for _ in {1..80}; do
   fi
   sleep 0.1
 done
-jq -e '.reachable == true and .marker == "clone-service"' \
+jq -e '.reachable == true and .marker == "clone-service" and .batteryBlocked == true' \
   <<<"$clone_widget_probe" >/dev/null || {
   printf 'Clone own-service probe: %s\n' "$clone_widget_probe" >&2
   fail_with_log "a cloned widget resolves its source id to its own companion service"
 }
 pass "trusted bar gives a cloned widget its own companion service"
+
+[[ $(scratch_ipc shell setPluginEnabled "$battery_clone_id" true) == "ok" ]] ||
+  fail_with_log "battery clone fixture could not be enabled"
+battery_clone_state=""
+for _ in {1..80}; do
+  battery_clone_state=$(scratch_ipc acme-battery-clone-service state 2>/dev/null || true)
+  if jq -e '.refreshCalls == 0 and .activePowerProfile == "balanced" and .chargeLimitSignals == 1' \
+    <<<"$battery_clone_state" >/dev/null 2>&1; then
+    break
+  fi
+  if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
+    fail_with_log "test shell exited while loading the battery clone fixture"
+  fi
+  sleep 0.1
+done
+jq -e '.refreshCalls == 0 and .activePowerProfile == "balanced" and .chargeLimitSignals == 1' \
+  <<<"$battery_clone_state" >/dev/null || {
+  printf 'Battery clone initial state: %s\n' "$battery_clone_state" >&2
+  fail_with_log "battery clone fixture did not expose initial service state"
+}
+
+[[ $(scratch_ipc shell setPluginEnabled "$power_clone_id" true) == "ok" ]] ||
+  fail_with_log "power clone fixture could not be enabled"
+power_clone_probe=""
+for _ in {1..80}; do
+  power_clone_probe=$(scratch_ipc acme-power-clone-widget probeBatteryProxy 2>/dev/null || true)
+  if jq -e '.reachable == true' <<<"$power_clone_probe" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+jq -e '
+  .reachable == true and
+  .usageObject == true and
+  .usage["100"].screen == 600 and
+  .activePowerProfile == "balanced" and
+  .activePowerProfileString == true and
+  .chargeLimitSignals == 1 and
+  .chargeLimitSignalsNumber == true and
+  .refreshPowerProfileFunction == true and
+  .narrowSurface == true and
+  .idleBlocked == true
+' <<<"$power_clone_probe" >/dev/null || {
+  printf 'Power clone battery proxy probe: %s\n' "$power_clone_probe" >&2
+  fail_with_log "a cloned power widget receives only the narrow battery service proxy"
+}
+[[ $(scratch_ipc acme-power-clone-widget refreshPowerProfile) == "ok" ]] ||
+  fail_with_log "a cloned power widget could not invoke refreshPowerProfile through the battery proxy"
+power_clone_after_refresh=$(scratch_ipc acme-power-clone-widget probeBatteryProxy)
+jq -e '.activePowerProfile == "performance-1"' <<<"$power_clone_after_refresh" >/dev/null || {
+  printf 'Power clone battery proxy after refreshPowerProfile: %s\n' "$power_clone_after_refresh" >&2
+  fail_with_log "a cloned power widget battery proxy tracks live activePowerProfile updates"
+}
+battery_clone_state=$(scratch_ipc acme-battery-clone-service state)
+jq -e '.refreshCalls == 1 and .activePowerProfile == "performance-1" and .chargeLimitSignals == 1' \
+  <<<"$battery_clone_state" >/dev/null || {
+  printf 'Battery clone state after widget refresh: %s\n' "$battery_clone_state" >&2
+  fail_with_log "refreshPowerProfile through the cloned power widget proxy did not reach the battery service"
+}
+[[ $(scratch_ipc acme-battery-clone-service updateUsage) == "ok" ]] ||
+  fail_with_log "battery clone fixture could not update usage"
+power_clone_after=$(scratch_ipc acme-power-clone-widget probeBatteryProxy)
+jq -e '
+  .usage["101"].screen == 1800 and
+  .activePowerProfile == "performance-1" and
+  .chargeLimitSignals == 2
+' <<<"$power_clone_after" >/dev/null || {
+  printf 'Power clone battery proxy after usage update: %s\n' "$power_clone_after" >&2
+  fail_with_log "a cloned power widget battery proxy tracks live usage and charge-limit updates"
+}
+[[ $(scratch_ipc shell setPluginEnabled "$power_clone_id" false) == "ok" ]] ||
+  fail_with_log "power clone fixture could not be disabled"
+pass "trusted bar gives a cloned power widget the narrow battery proxy"
 
 [[ $(scratch_ipc acme-media-clone-service summonOsd) == "true" ]] ||
   fail_with_log "a cloned media service cannot summon its existing OSD target"
@@ -933,6 +1214,63 @@ jq -e '.reachable == true and .enabled == true' <<<"$media_proxy_probe" >/dev/nu
   fail_with_log "replacement-bar service proxies resolve enabled clones"
 }
 
+battery_proxy_probe=$(scratch_ipc acme-review-bar probeBatteryProxy)
+jq -e '
+  .barBatteryReachable == true and
+  .barBatterySurface == true and
+  .barUsage["101"].screen == 1800 and
+  .barActivePowerProfile == "performance-1" and
+  .barChargeLimitSignals == 2 and
+  .powerEntryFacade == true and
+  .powerBatteryReachable == true and
+  .powerBatterySurface == true and
+  .powerUsage["101"].screen == 1800 and
+  .powerActivePowerProfile == "performance-1" and
+  .powerChargeLimitSignals == 2 and
+  .powerIdleBlocked == true and
+  .clockEntryFacade == true and
+  .clockBatteryBlocked == true
+' <<<"$battery_proxy_probe" >/dev/null || {
+  printf 'Replacement-bar battery proxy probe: %s\n' "$battery_proxy_probe" >&2
+  fail_with_log "replacement-bar and bar-entry facades enforce narrow battery service boundaries"
+}
+[[ $(scratch_ipc acme-review-bar refreshPowerEntryProfile) == "ok" ]] ||
+  fail_with_log "bar-entry battery proxy could not invoke refreshPowerProfile"
+battery_proxy_after=$(scratch_ipc acme-review-bar probeBatteryProxy)
+jq -e '
+  .barBatterySurface == true and
+  .barUsage["101"].screen == 1800 and
+  .barActivePowerProfile == "performance-2" and
+  .barChargeLimitSignals == 2 and
+  .powerBatterySurface == true and
+  .powerUsage["101"].screen == 1800 and
+  .powerActivePowerProfile == "performance-2" and
+  .powerChargeLimitSignals == 2 and
+  .powerIdleBlocked == true and
+  .clockBatteryBlocked == true
+' <<<"$battery_proxy_after" >/dev/null || {
+  printf 'Replacement-bar battery proxy after refresh: %s\n' "$battery_proxy_after" >&2
+  fail_with_log "replacement-bar battery proxies track live activePowerProfile updates"
+}
+battery_clone_state=$(scratch_ipc acme-battery-clone-service state)
+jq -e '.refreshCalls == 2 and .activePowerProfile == "performance-2" and .chargeLimitSignals == 2' \
+  <<<"$battery_clone_state" >/dev/null || {
+  printf 'Battery clone state after bar-entry refresh: %s\n' "$battery_clone_state" >&2
+  fail_with_log "refreshPowerProfile through the bar-entry proxy did not reach the battery service"
+}
+[[ $(scratch_ipc acme-battery-clone-service updateUsage) == "ok" ]] ||
+  fail_with_log "battery clone fixture could not update usage for replacement-bar proxies"
+battery_proxy_after_usage=$(scratch_ipc acme-review-bar probeBatteryProxy)
+jq -e '
+  .barUsage["101"].screen == 2400 and
+  .barChargeLimitSignals == 3 and
+  .powerUsage["101"].screen == 2400 and
+  .powerChargeLimitSignals == 3
+' <<<"$battery_proxy_after_usage" >/dev/null || {
+  printf 'Replacement-bar battery proxy after usage update: %s\n' "$battery_proxy_after_usage" >&2
+  fail_with_log "replacement-bar battery proxies track live usage and charge-limit updates"
+}
+
 media_summon_probe=$(scratch_ipc acme-review-bar probeMediaWidgetSummon)
 jq -e '.entryFacade == true and .osdSummoned == true and .foreignSummoned == false' \
   <<<"$media_summon_probe" >/dev/null || {
@@ -969,9 +1307,17 @@ bar_config_after=$(scratch_ipc shell listShellConfig | jq -c '.bar')
 pass "replacement-bar service and configuration boundaries hold at runtime"
 
 capability_before=$(scratch_ipc acme-review-capability probe)
-jq -e '.currentAllowed == true and .retainedAllowed == true' \
-  <<<"$capability_before" >/dev/null ||
+jq -e '
+  .currentShellPresent == true and
+  .currentAllowed == true and
+  .retainedAllowed == true and
+  .currentBatteryAllowed == true and
+  .retainedBatteryAllowed == true and
+  .retainedEntryBatteryAlive == true
+' <<<"$capability_before" >/dev/null || {
+  printf 'Capability probe before rescan: %s\n' "$capability_before" >&2
   fail_with_log "bar service fixture did not initially receive bar capabilities"
+}
 
 # Keep the same enabled plugin ID and service instance while dropping the bar
 # kind. Both the currently injected facade and a reference retained by the
@@ -982,8 +1328,14 @@ mv "$review_bar_dir/manifest.json.tmp" "$review_bar_dir/manifest.json"
 capability_after=""
 for _ in {1..80}; do
   capability_after=$(scratch_ipc acme-review-capability probe 2>/dev/null || true)
-  if jq -e '.currentAllowed == false and .retainedAllowed == false' \
-    <<<"$capability_after" >/dev/null 2>&1; then
+  if jq -e '
+    .currentShellPresent == true and
+    .currentAllowed == false and
+    .retainedAllowed == false and
+    .currentBatteryAllowed == false and
+    .retainedBatteryAllowed == false and
+    .retainedEntryBatteryAlive == false
+  ' <<<"$capability_after" >/dev/null 2>&1; then
     break
   fi
   if ! kill -0 "$SCRATCH_PID" 2>/dev/null; then
@@ -991,8 +1343,14 @@ for _ in {1..80}; do
   fi
   sleep 0.1
 done
-jq -e '.currentAllowed == false and .retainedAllowed == false' \
-  <<<"$capability_after" >/dev/null || {
+jq -e '
+  .currentShellPresent == true and
+  .currentAllowed == false and
+  .retainedAllowed == false and
+  .currentBatteryAllowed == false and
+  .retainedBatteryAllowed == false and
+  .retainedEntryBatteryAlive == false
+' <<<"$capability_after" >/dev/null || {
   printf 'Capability revocation probe: %s\n' "$capability_after" >&2
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
