@@ -90,7 +90,8 @@ function streamLabelKey(label) {
   key = key.replace(/^pipewire alsa \[/, "")
   key = key.replace(/\]$/, "")
   key = key.replace(/^alsa playback \[/, "")
-  key = key.replace(/[^a-z0-9\u0080-\uffff]+/g, " ").trim()
+  // Keep non-ASCII letters so unrelated names like "Радио 1" and "Музыка 1" don't both become "1".
+  key = key.replace(/(?:\s|[^a-z0-9\u0080-\uffff])+/g, " ").trim()
   return key
 }
 

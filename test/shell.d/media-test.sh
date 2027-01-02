@@ -10,6 +10,8 @@ const media = requireFromRoot('shell/plugins/services/media/MediaModel.js')
 const hasStream = (player, name, props = {}) =>
   media.playerHasPlaybackStream(player, [{ ready: true, properties: { 'application.name': name, ...props } }])
 assert(hasStream({ identity: '音乐' }, '音乐'), 'media matches player names written in Chinese')
+assert(hasStream({ identity: 'Радио 1' }, 'PipeWire ALSA [радио\u00a01]'), 'media treats nonbreaking spaces as word boundaries')
+assert(!hasStream({ identity: 'Радио 1' }, 'Музыка 1'), 'media distinguishes player names that share only a number')
 assert(!hasStream({ identity: 'mpv' }, 'mpvnet'), 'media ignores embedded fragments of other app names')
 assert(hasStream({ desktopEntry: 'org.gnome.Showtime', identity: 'Videos' }, 'Videos'), 'media also checks the player identity')
 assert(hasStream({ desktopEntry: 'org.example.Radio' }, 'Web Runtime', { 'application.id': 'org.example.Radio' }), 'media recognizes an application ID behind a runtime label')
