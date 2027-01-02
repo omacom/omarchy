@@ -700,3 +700,47 @@ grep -q '^server reload-config$' "$HERDR_CALL_LOG" || fail "Herdr dispatch reloa
 grep -q 'mods = "SHIFT", key = "C", state = "down", window = "address:0x123"' "$HYPRCTL_LOG" || \
   fail "Herdr dispatch sends uppercase bindings with Shift" "$(cat "$HYPRCTL_LOG")"
 pass "Herdr dispatch reloads config and sends uppercase bindings with Shift"
+
+# Literal-punctuation bindings are actionable too: a key written as the
+# character itself, such as "prefix+[" or "prefix+;", dispatches the keysym
+# its named form (bracketleft, semicolon) maps to.
+herdr_idx_bin="$tmpdir/herdr-idx-bin"
+mkdir -p "$herdr_idx_bin"
+cat >"$herdr_idx_bin/herdr" <<'HERDR'
+#!/bin/bash
+if [[ $1 == "status" && $2 == "server" ]]; then printf '{"running":false}\n'; exit 0; fi
+if [[ $1 == "server" && $2 == "reload-config" ]]; then printf '{"result":{"status":"ok"}}\n'; exit 0; fi
+cat <<'CONFIG'
+# [keys]
+# prefix = "ctrl+b"
+# copy_mode = "prefix+["
+# last_pane = "prefix+;"
+CONFIG
+HERDR
+cat >"$herdr_idx_bin/hyprctl" <<'HYPRCTL'
+#!/bin/bash
+case "$1 $2" in
+  "dispatch "*) printf '%s\n' "$*" >>"$HYPRCTL_LOG"; echo ok ;;
+esac
+HYPRCTL
+chmod +x "$herdr_idx_bin/herdr" "$herdr_idx_bin/hyprctl"
+
+idx_records=$(PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --records --config /dev/null)
+grep -qP 'Copy mode\tprefix\+\[\tctrl\+b$' <<<"$idx_records" ||
+  fail "a literal [ binding keeps its chord in records" "$idx_records"
+grep -qP 'Last pane\tprefix\+;\tctrl\+b$' <<<"$idx_records" ||
+  fail "a literal ; binding keeps its chord in records" "$idx_records"
+pass "Herdr records keep literal punctuation chords"
+
+export HYPRCTL_LOG="$tmpdir/herdr-idx-hyprctl.log"
+: >"$HYPRCTL_LOG"
+PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+[' --prefix 'ctrl+b' --window 0x123 >/dev/null ||
+  fail "dispatching a literal [ binding succeeds"
+grep -q 'key = "BRACKETLEFT", state = "down"' "$HYPRCTL_LOG" ||
+  fail "a literal [ dispatches BRACKETLEFT" "$(cat "$HYPRCTL_LOG")"
+: >"$HYPRCTL_LOG"
+PATH="$herdr_idx_bin:$PATH" "$ROOT/bin/omarchy-menu-herdr-keybindings" --dispatch 'prefix+;' --prefix 'ctrl+b' --window 0x123 >/dev/null ||
+  fail "dispatching a literal ; binding succeeds"
+grep -q 'key = "SEMICOLON", state = "down"' "$HYPRCTL_LOG" ||
+  fail "a literal ; dispatches SEMICOLON" "$(cat "$HYPRCTL_LOG")"
+pass "Herdr dispatch sends literal punctuation chords"
