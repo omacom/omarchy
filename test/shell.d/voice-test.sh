@@ -490,8 +490,10 @@ fake_apps.mkdir()
 assert try_local_reflex("Can you open Spotify?", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) == "Opening Spotify."
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "Spotify.desktop"]
 switched = []
+(fake_apps / "maps.desktop").write_text("[Desktop Entry]\nName=Google Maps\nExec=maps\n")
 assert try_local_reflex("Switch to the app.", match_only=True) is None
 assert try_local_reflex("Could you switch to the Spotify app?", spawn=switched.append, app_dirs=[fake_apps]) == "Opening Spotify."
+assert try_local_reflex("Switch to the Google Chat app.", spawn=switched.append, app_dirs=[fake_apps]) == "Google Chat isn't installed on this machine."
 assert try_local_reflex("Switch to the Nord app.", spawn=switched.append, app_dirs=[fake_apps]) == "Nord isn't installed on this machine."
 assert switched == [["omarchy-launch-app", "--", "gtk-launch", "--", "Spotify.desktop"]]
 assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) == "exit=0"
