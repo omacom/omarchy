@@ -84,6 +84,7 @@ BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
 SPEAKER_BARGE_IN_VAD = 0.78
 SPEAKER_BARGE_IN_RMS = 0.015
+THINKING_BARGE_IN_RMS = 0.006
 MIC_PREAMP_GAIN = 4.0
 POST_SPEECH_GUARD_SECS = 0.60
 CONFIRMATION_TIMEOUT = 10.0
@@ -1999,9 +2000,11 @@ class VoiceEngine:
         is_speech = self.client.is_speech(vad_frame, threshold=vad_thresh)
         if self._stop_event.is_set():
           break
-        if strict_guard and is_speech and self.barge_in_rms_threshold > 0.0:
-          if raw_rms < self.barge_in_rms_threshold:
-            is_speech = False
+        rms_floor = self.barge_in_rms_threshold if strict_guard or thinking_now else 0.0
+        if thinking_now:
+          rms_floor = max(rms_floor, THINKING_BARGE_IN_RMS)
+        if is_speech and raw_rms < rms_floor:
+          is_speech = False
 
         # While speaking or thinking, keep a continuous rolling pre-roll so soft onsets
         # aren't clipped, and let sustained user speech interrupt or correct the pending turn.

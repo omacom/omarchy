@@ -3669,3 +3669,131 @@ fi
 "$ROOT/bin/omarchy-voice" language auto
 pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
+# Low-level room noise during thinking must not cancel an in-flight reply on speakers or headphones
+PYTHONPATH="$ROOT/default/voice" python3 - "$TMP_ROOT" <<'PY'
+import struct
+import sys
+import threading
+import time
+from pathlib import Path
+
+from omarchy_voice.audio import pcm_rms
+from omarchy_voice.engine import (
+  SPEAKER_BARGE_IN_RMS,
+  ShellOverlayBridge,
+  THINKING_BARGE_IN_RMS,
+  VoiceEngine,
+)
+
+tmp = Path(sys.argv[1]) / "thinking-noise"
+tmp.mkdir(parents=True, exist_ok=True)
+
+loud = struct.pack("<512h", *([4000] * 512))          # ~0.122 RMS (normal speech)
+quiet_voice = struct.pack("<512h", *([360] * 512))    # ~0.011 RMS (quiet voice on headphones)
+speaker_corr = struct.pack("<512h", *([1300] * 512))  # ~0.040 RMS (real speaker correction)
+room_blip = struct.pack("<512h", *([72] * 512))       # ~0.0022 RMS (room noise / breath)
+silence = b"\x00" * 1024
+
+assert pcm_rms(room_blip) < THINKING_BARGE_IN_RMS < pcm_rms(quiet_voice) < SPEAKER_BARGE_IN_RMS < pcm_rms(speaker_corr)
+
+class AlwaysSpeechOnSignalClient:
+  has_turn = False
+  tts_languages = ("en",)
+  def __init__(self):
+    self.stt_calls = []
+  def is_speech(self, pcm, threshold=0.5):
+    return any(b != 0 for b in pcm)
+  def reset_vad(self): pass
+  def transcribe(self, pcm, sample_rate=16000):
+    self.stt_calls.append(pcm)
+    return "first request" if len(self.stt_calls) == 1 else "second request"
+  def synthesize(self, text, voice="woman", speed=1.08, language=""):
+    return b"\x01\x00" * 160, 24000
+  def cancel_speech(self): pass
+  def abort_all(self): pass
+  def close(self): pass
+
+class BlockingBrain:
+  name = "test"
+  agent = "test"
+  answers_here = False
+  saw_screen = False
+  switched = False
+  session = ""
+  def __init__(self):
+    self.thinking_started = threading.Event()
+    self.allow_reply = threading.Event()
+    self.replies = []
+  def stream_reply(self, user_text, history, cancel_check=None, on_filler=None, **kw):
+    self.thinking_started.set()
+    deadline = time.monotonic() + 2.0
+    while not self.allow_reply.is_set() and time.monotonic() < deadline:
+      if cancel_check and cancel_check():
+        return
+      time.sleep(0.01)
+    if cancel_check and cancel_check():
+      return
+    self.replies.append(user_text)
+    yield "Reply completed."
+
+class RecordingPlayer:
+  def __init__(self):
+    self.played = 0
+  def clear_interrupt(self): pass
+  def interrupt(self): pass
+  def play_pcm_s16(self, pcm, sr):
+    self.played += 1
+    return True
+
+# 1. Speakers & headphones: 0.0022 room blip while thinking must NOT cancel the reply
+for label, rms_thresh in (("speakers", SPEAKER_BARGE_IN_RMS), ("headphones", 0.0)):
+  cli = AlwaysSpeechOnSignalClient()
+  brain = BlockingBrain()
+  player = RecordingPlayer()
+  eng = VoiceEngine(
+    client=cli, brain=brain, player=player,
+    overlay=ShellOverlayBridge(tmp / f"rt-{label}", enable_ipc=False),
+    allow_barge_in=True, allow_local_reflex=False,
+    barge_in_frames=5, barge_in_rms_threshold=rms_thresh,
+    min_silence_secs=0.06, max_silence_secs=0.16, idle_timeout_secs=0,
+  )
+  def frames_with_noise():
+    for _ in range(4): yield loud
+    for _ in range(6): yield silence
+    assert brain.thinking_started.wait(timeout=3.0), f"{label}: never entered thinking"
+    for _ in range(6): yield room_blip
+    for _ in range(4): yield silence
+    brain.allow_reply.set()
+    eng._wait_active_turn(timeout=3.0)
+  eng.run_frames(frames_with_noise())
+  assert len(cli.stt_calls) == 1, f"{label}: room blip triggered false barge-in: stt={len(cli.stt_calls)}"
+  assert brain.replies == ["first request"] and player.played == 1, f"{label}: reply was cancelled by room blip"
+
+# 2. Genuine corrections while thinking still interrupt cleanly (speakers @ 0.040, headphones @ 0.011)
+for label, rms_thresh, corr_frame in (
+  ("speakers-corr", SPEAKER_BARGE_IN_RMS, speaker_corr),
+  ("headphones-corr", 0.0, quiet_voice),
+):
+  cli = AlwaysSpeechOnSignalClient()
+  brain = BlockingBrain()
+  player = RecordingPlayer()
+  eng = VoiceEngine(
+    client=cli, brain=brain, player=player,
+    overlay=ShellOverlayBridge(tmp / f"rt-{label}", enable_ipc=False),
+    allow_barge_in=True, allow_local_reflex=False,
+    barge_in_frames=5, barge_in_rms_threshold=rms_thresh,
+    min_silence_secs=0.06, max_silence_secs=0.16, idle_timeout_secs=0,
+  )
+  def frames_with_corr():
+    for _ in range(4): yield loud
+    for _ in range(6): yield silence
+    assert brain.thinking_started.wait(timeout=3.0)
+    for _ in range(6): yield corr_frame
+    for _ in range(6): yield silence
+    brain.allow_reply.set()
+    eng._wait_active_turn(timeout=3.0)
+  eng.run_frames(frames_with_corr())
+  assert len(cli.stt_calls) == 2, f"{label}: real correction did not barge in: stt={len(cli.stt_calls)}"
+  assert brain.replies == ["second request"], f"{label}: expected second request reply, got {brain.replies}"
+PY
+pass "Low-level room noise does not cancel Omi while thinking"
