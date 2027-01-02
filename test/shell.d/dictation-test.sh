@@ -106,6 +106,21 @@ for backend in superwhisper dictate; do
 done
 pass "built-in adapters implement start stop and toggle"
 
+check="$XDG_CONFIG_HOME/omarchy/dictation-check"
+printf '%s\n' '#!/bin/bash' '[[ ${MIC:-off} == "on" ]]' > "$check"
+chmod +x "$check"
+printf '%s\n' superwhisper > "$config"
+: > "$DICTATION_LOG"
+omarchy-dictation toggle
+if omarchy-dictation start; then fail "a blocked microphone must refuse push-to-talk"; fi
+omarchy-dictation stop
+[[ $(cat "$DICTATION_LOG") == "superwhisper record" ]] || fail "a rejected press and its release leave an existing recording alone"
+MIC=on omarchy-dictation start
+omarchy-dictation stop
+[[ $(cat "$DICTATION_LOG") == $'superwhisper record\nsuperwhisper start\nsuperwhisper stop' ]] || fail "switching the mic off mid-hold must not block release"
+rm "$check"
+pass "push-to-talk checks the mic only before starting"
+
 printf '%s\n' superwhisper > "$config"
 for action in toggle stop; do
   : > "$DICTATION_INSTALL_LOG"
