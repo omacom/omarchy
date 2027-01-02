@@ -50,13 +50,6 @@ notify_saved_width() {
   omarchy-notification-send -u low -g  "$(omarchy-i18n window.savedWidth "$key" "$workspace")" "$(omarchy-i18n window.restoreWidthHint)"
 }
 
-hypr_dispatch() {
-  local lua="$1"
-  shift
-
-  hyprctl dispatch "$lua" >/dev/null 2>&1 || hyprctl dispatch "$@" >/dev/null
-}
-
 window_width() {
   local address="$1"
 
@@ -67,7 +60,13 @@ resize_width_by() {
   local window="$1"
   local delta="$2"
 
-  hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $delta, y = 0, relative = true })" resizeactive "$delta" 0 "$window"
+  local lua="hl.dsp.window.resize({ window = \"$window\", x = $delta, y = 0, relative = true })"
+  local reply
+
+  # Legacy Hyprland can return "Invalid dispatcher" with a successful exit status.
+  if ! reply=$(hyprctl dispatch "$lua" 2>/dev/null) || [[ $reply == "Invalid dispatcher" ]]; then
+    hyprctl -- dispatch resizewindowpixel "$delta 0,$window" >/dev/null
+  fi
 }
 
 save_width() {
