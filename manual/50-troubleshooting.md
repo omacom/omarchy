@@ -91,6 +91,16 @@ A few things work differently in Tiny, because the parts that normally do them a
 
 ## Keyboard and display
 
+### The shell uses a lot of memory with a CJK font
+
+If Quickshell's memory grows while the shell displays Chinese, Japanese, or Korean text, you can use smaller glyph-cache textures. This setting assumes your graphics driver supports 4096×4096 textures. Add this line to a file such as `~/.config/uwsm/env.d/shell-glyph-cache`, then log out and back in:
+
+```sh
+export OMARCHY_SHELL_LIMIT_GLYPH_CACHE=1
+```
+
+A smaller cache can make the shell rasterize glyphs again as text changes. A view with an unusually large number of distinct characters on screen at once can run out of space in the cache and skip some glyphs. To restore the default, remove the line and log out and back in.
+
 ### All my Super hotkeys stopped working
 
 On some ASUS ROG and TUF laptops, `Fn + Super` is an easy-to-miss chord that toggles a firmware Windows-key lock (meant for gaming so you don't leave a game by accident). Nothing on screen tells you it happened. While the lock is on, Super emits nothing at all, so every Omarchy hotkey that uses Super just stops, and it looks like Hyprland broke.
