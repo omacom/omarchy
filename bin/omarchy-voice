@@ -10,6 +10,9 @@
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
 # omarchy:subcommand=effect [auto|halo|ribbons|bars|blocks|orb|clippy|omi|<name>|--list] — Show or set the Omi HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
+# omarchy:subcommand=subtitles [on|off|--current] — Show or set live subtitles on the Omi HUD
+# omarchy:subcommand=mute [on|off|--current] — Show or set Omi's spoken voice mute while keeping text replies
+# omarchy:subcommand=history [--json|clear] — Show or clear Omi's conversation history
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
 # omarchy:subcommand=available [--notify] — Whether this machine has the memory for Omi, with its exit status
 # omarchy:subcommand=status [--json] — Show current voice session state
@@ -284,6 +287,16 @@ open)
   exec 8>&- 9>&-
   exec omarchy-agent "${agent_args[@]}"
   ;;
+subtitles)
+  run_py subtitles "$@"
+  ;;
+mute)
+  run_py mute "$@"
+  ;;
+history)
+  enter_work_dir  # where the session to clear was
+  run_py history "$@"
+  ;;
 say)
   (( $# > 0 )) || {
     echo "Usage: omarchy voice say [--voice <name>] [--language <code>] <text...>" >&2
@@ -319,7 +332,7 @@ doctor)
   exec omarchy voice --help
   ;;
 *)
-  echo "Usage: omarchy voice <toggle|start|stop|open|once|voice|effect|language|say|available|status|setup|doctor>" >&2
+  echo "Usage: omarchy voice <toggle|start|stop|open|once|voice|effect|language|subtitles|mute|history|say|available|status|setup|doctor>" >&2
   exit 2
   ;;
 esac

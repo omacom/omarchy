@@ -17,6 +17,7 @@ import re
 import secrets
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -38,6 +39,7 @@ from .audio import (
   soft_preamp_pcm,
 )
 from .brain import (
+  clear_saved_session,
   COMMAND_MODEL,
   DefaultAgentBrain,
   LocalModelBrain,
@@ -66,7 +68,7 @@ from .language import (
   desktop_language, is_local_stop_phrase, is_phrase, is_question, known_language, language_code, language_matches,
   locale_settings, name_as_said, normalize_spoken_command, voice_phrase,
 )
-from . import conversation, hearing, speech
+from . import conversation, hearing, speech, word_timing
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
@@ -366,6 +368,98 @@ def _voice_preferences():
 def _save_voice_pref(key: str, value) -> None:
   with _voice_preferences() as data:
     data[key] = value
+
+
+def load_subtitles_preference() -> bool:
+  return _load_voice_config().get("subtitles") is True
+
+
+def save_subtitles_preference(enabled: bool) -> bool:
+  val = bool(enabled)
+  _save_voice_pref("subtitles", val)
+  return val
+
+
+def load_mute_preference() -> bool:
+  return _load_voice_config().get("muted") is True
+
+
+def save_mute_preference(enabled: bool) -> bool:
+  val = bool(enabled)
+  _save_voice_pref("muted", val)
+  return val
+
+
+def control_socket_path(rdir: Path | None = None) -> Path:
+  return (rdir or runtime_dir()) / "control.sock"
+
+
+def send_control_command(command: str, rdir: Path | None = None, timeout: float = 1.5) -> bool:
+  """Send a single-line control command to a running Omi session over control.sock."""
+  sock_path = control_socket_path(rdir)
+  if not sock_path.exists():
+    return False
+  sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+  sock.settimeout(timeout)
+  try:
+    sock.connect(str(sock_path))
+    sock.sendall((command.strip() + "\n").encode("utf-8"))
+    sock.shutdown(socket.SHUT_WR)
+    reply = sock.recv(64).decode("utf-8", errors="replace").strip()
+    return reply == "ok"
+  except OSError:
+    return False
+  finally:
+    sock.close()
+
+
+def read_voice_history(rdir: Path | None = None) -> list[dict]:
+  """Return the current runtime conversation history list (excluding expired screen context)."""
+  path = (rdir or runtime_dir()) / "conversation.json"
+  try:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+  except (OSError, ValueError):
+    return []
+  if not isinstance(raw, dict):
+    return []
+  entries = raw.get("history")
+  if not isinstance(entries, list):
+    return []
+  before_screen = raw.get("before_screen")
+  screen_at = raw.get("screen_at")
+  if isinstance(before_screen, int) and screen_at:
+    # Omi goes on with all of it for as long as she is open.
+    if time.time() - float(screen_at) >= conversation.SCREEN_KEPT_SECS and not send_control_command("ping", rdir):
+      entries = entries[:max(0, before_screen)]
+  out = []
+  for item in entries:
+    if isinstance(item, dict) and item.get("role") in ("user", "assistant"):
+      content = str(item.get("content") or "").strip()
+      if content:
+        entry = {"role": item["role"], "content": content}
+        if isinstance(item.get("at"), (int, float)):
+          entry["at"] = float(item["at"])
+        out.append(entry)
+  return out
+
+
+def clear_voice_history(rdir: Path | None = None) -> None:
+  """Clear conversation history both in a live session (if running) and on disk."""
+  target = rdir or runtime_dir()
+  if send_control_command("clear", target):
+    return
+  path = target / "conversation.json"
+  try:
+    said = json.loads(path.read_text(encoding="utf-8"))
+    session = said.get("session")
+  except (OSError, ValueError, AttributeError):
+    said = session = None
+  path.unlink(missing_ok=True)
+  # Claude keeps a session for each directory, and Omi may have been elsewhere. Other agents have none.
+  if session:
+    clear_saved_session(Path(session["dir"]))
+  elif said is None and default_agent() == "claude":  # the one she would go on with here
+    clear_saved_session()
 
 
 def voice_language() -> str:
@@ -911,6 +1005,10 @@ class ShellOverlayBridge:
       "mode": "live",
       "user_text": "",
       "assistant_text": "",
+      "muted": False,
+      "filler": False,
+      "speech_started_at_ms": 0,
+      "speech_word_starts_ms": [],
       "right_to_left": locale_settings(language).get("direction") == "rtl",
       "brain": "",
       "aec": False,
@@ -987,10 +1085,26 @@ class VoiceEngine:
     language: str = "en",
     requested_language: str | None = None,
     greet_after_secs: float | None = None,
+    muted: bool = False,
+    on_history_change: Callable[[], None] | None = None,
+    control_dir: Path | None = None,
   ) -> None:
     self.client = client
     self.brain = brain
     self.player = player
+    self._muted = threading.Event()
+    if muted:
+      self._muted.set()
+    if hasattr(self.player, "set_muted"):
+      self.player.set_muted(muted)
+    self._on_history_change = on_history_change
+    self._control_dir = control_dir
+    self._control_sock: socket.socket | None = None
+    self._control_thread: threading.Thread | None = None
+    self._control_stop = threading.Event()
+    self._history_gen = 0
+    self._times_muted = 0
+    self._speech_pace = 1.0  # how much slower this voice speaks than expected
     self.overlay = overlay
     self.voice = voice
     self.once = once
@@ -1056,25 +1170,192 @@ class VoiceEngine:
 
   def take_up(self, said: dict) -> None:
     """Go on with the conversation there was when Omi was last here."""
-    if not said:
-      return
-    self.history, self._before_screen, self._screen_at = said["history"], said["before_screen"], said["screen_at"]
-    if self._screen_at:
-      self.brain.take_up(said["tasks"], said["where"], said["window"])
+    if said:
+      self.history, self._before_screen, self._screen_at = said["history"], said["before_screen"], said["screen_at"]
+      if self._screen_at:
+        self.brain.take_up(said["tasks"], said["where"], said["window"])
+    self._keep_history()  # without what she didn't take up
 
-  def _remember(self, user_text: str, reply: str) -> None:
-    self._saying = None
-    history = [*self.history, {"role": "user", "content": user_text}, {"role": "assistant", "content": reply, "at": time.time()}]
-    self.history = history[-MAX_HISTORY_TURNS * 2:]
-    if not getattr(self.brain, "saw_screen", False):
-      self._before_screen = len(self.history)
+  def _keep_history(self) -> None:
+    if self._on_history_change is not None:
+      try:
+        self._on_history_change()
+      except OSError:
+        pass
+
+  def _remember(self, user_text: str, reply: str, *, expected_gen: int | None = None) -> None:
+    now = time.time()
+    with self._turn_lock:
+      if expected_gen is not None and self._history_gen != expected_gen:
+        return
+      self._saying = None
+      history = [
+        *self.history,
+        {"role": "user", "content": user_text, "at": now},
+        {"role": "assistant", "content": reply, "at": now},
+      ]
+      self.history = history[-MAX_HISTORY_TURNS * 2:]
+      if not getattr(self.brain, "saw_screen", False):
+        self._before_screen = len(self.history)
+      else:
+        self._before_screen = max(0, self._before_screen - (len(history) - len(self.history)))
+        self._screen_at = self._screen_at or now
+    self._keep_history()
+
+  def set_muted(self, enabled: bool) -> None:
+    """Toggle live voice mute without aborting an active reply or breaking brain routing."""
+    if enabled:
+      self._times_muted += 1
+      self._muted.set()
     else:
-      self._before_screen = max(0, self._before_screen - (len(history) - len(self.history)))
-      self._screen_at = self._screen_at or time.time()
+      self._muted.clear()
+    if hasattr(self.player, "set_muted"):
+      self.player.set_muted(enabled)
+    if enabled:
+      if hasattr(self.client, "cancel_speech"):
+        try:
+          self.client.cancel_speech()
+        except Exception:
+          pass
+      if self._preview_worker is not None:
+        try:
+          self._preview_worker.cancel_speech()
+        except Exception:
+          pass
+      saying = self._saying
+      partial = "".join(saying[1]).strip() if saying is not None else ""
+      if partial and not self._confirmation_active.is_set():
+        self.overlay.update(active=True, phase="thinking", text_reply=True, muted=True, assistant_text=partial)
+      else:
+        self.overlay.update(muted=True)
+    else:
+      keep_text = bool(self.recognition_notice) or not self._can_speak(self.language)
+      self.overlay.update(muted=False, text_reply=keep_text)
+
+  def clear_history(self) -> None:
+    """Cancel active work and wipe both live conversation state and persisted session history."""
+    with self._turn_lock:
+      self._history_gen += 1
+      self._last_incomplete_stream = None
+    self._cancel_active_turn()
+    if self._preview_worker is not None:
+      try:
+        self._preview_worker.cancel()
+      except Exception:
+        pass
+      self._preview_worker = None
+    self.cancel_bg_tasks()
+    with self._turn_lock:
+      self.history = []
+      self._before_screen = 0
+      self._screen_at = 0.0
+      self._saying = None
+    if hasattr(self.brain, "start_over"):
+      try:
+        self.brain.start_over()
+      except Exception:
+        pass
+    self._keep_history()
+    self._speaking_event.clear()
+    self._thinking_event.clear()
+    if self._stop_event.is_set() or self._control_stop.is_set():  # Omi closed meanwhile
+      return
+    self.overlay.update(
+      active=True, phase="listening", user_text="", assistant_text="",
+      text_reply=False, filler=False, confirmation="", command="", directory="",
+    )
+
+  def _read_control_line(self, conn: socket.socket, limit: int = 4096) -> str:
+    chunks: list[bytes] = []
+    total = 0
+    while total < limit:
+      part = conn.recv(min(512, limit - total))
+      if not part:
+        break
+      chunks.append(part)
+      total += len(part)
+      if b"\n" in part:
+        break
+    lines = b"".join(chunks).decode("utf-8", errors="replace").splitlines()
+    return lines[0].strip() if lines else ""
+
+  def _handle_control_command(self, data: str) -> bool:
+    if data == "ping":
+      return True
+    if data == "mute on":
+      self.set_muted(True)
+      return True
+    if data == "mute off":
+      self.set_muted(False)
+      return True
+    if data == "clear":
+      self.clear_history()
+      return True
+    return False
+
+  def _start_control_server(self) -> None:
+    if self._control_dir is None:
+      return
+    sock_path = control_socket_path(self._control_dir)
+    sock_path.parent.mkdir(parents=True, exist_ok=True)
+    sock_path.unlink(missing_ok=True)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+      srv.bind(str(sock_path))
+      os.chmod(sock_path, 0o600)
+      srv.listen(4)
+      srv.settimeout(0.25)
+    except OSError:
+      srv.close()
+      return
+    self._control_sock = srv
+    self._control_stop.clear()
+
+    def _serve() -> None:
+      while not self._control_stop.is_set() and not self._stop_event.is_set():
+        try:
+          conn, _ = srv.accept()
+        except TimeoutError:
+          continue
+        except OSError:
+          break
+        try:
+          conn.settimeout(0.5)
+          data = self._read_control_line(conn)
+          ok = self._handle_control_command(data)
+          conn.sendall(b"ok\n" if ok else b"err\n")
+        except Exception:
+          try:
+            conn.sendall(b"err\n")
+          except OSError:
+            pass
+        finally:
+          conn.close()
+
+    self._control_thread = threading.Thread(target=_serve, daemon=True)
+    self._control_thread.start()
+
+  def _stop_control_server(self) -> None:
+    self._control_stop.set()
+    srv = self._control_sock
+    self._control_sock = None
+    if srv is not None:
+      try:
+        srv.close()
+      except OSError:
+        pass
+    if self._control_thread is not None:
+      self._control_thread.join(timeout=0.5)
+      self._control_thread = None
+    if self._control_dir is not None:
+      control_socket_path(self._control_dir).unlink(missing_ok=True)
 
   def said(self) -> dict:
     if self._saying is not None and (reply := "".join(self._saying[1])).strip():  # closed while it spoke, but can be asked about it later
       self._remember(self._saying[0], reply)
+    return self.conversation()
+
+  def conversation(self) -> dict:
     return {
       "history": self.history, "before_screen": self._before_screen, "screen_at": self._screen_at,
       "tasks": self.worker.tasks() if self.worker is not None else [], "where": self.worker.where if self.worker is not None else "",
@@ -1339,6 +1620,7 @@ class VoiceEngine:
       voice, DEFAULT_SPEED, accept_text,
       language=self.language if self.language != "en" else "",
       stt_language=self.client.stt_language(self.language) if isinstance(self.client, VoiceAPIClient) else self.language,
+      muted=self._muted.is_set,
     )
     return self._preview_worker
 
@@ -1360,7 +1642,7 @@ class VoiceEngine:
       if is_session_locked():
         self._stop_event.set()
         return
-      self.overlay.update(active=True, phase="thinking", assistant_text="")
+      self.overlay.update(active=True, phase="thinking", user_text="", assistant_text="")
       raw_utt_rms = round(pcm_rms(pcm_bytes), 4)
       stt_pcm = self._stt_pcm(pcm_bytes)
       t_stt = time.monotonic()
@@ -1440,12 +1722,18 @@ class VoiceEngine:
         return
 
       if _wants_new_conversation(language, user_text):
+        with self._turn_lock:
+          self._history_gen += 1
+          self._last_incomplete_stream = None
         if hasattr(self.brain, "start_over"):
           self.brain.start_over()
         self.cancel_bg_tasks()  # drain the old answers once the worker can queue no more
         self.history, self._before_screen, self._screen_at, self._saying = [], 0, 0.0, None
-        with self._turn_lock:
-          self._last_incomplete_stream = None
+        if self._on_history_change is not None:
+          try:
+            self._on_history_change()
+          except OSError:
+            pass
         self._speak_stream(
           user_text, iter([voice_phrase(language, "voice.newConversation")]), turn_id, turn_cancel,
           filler_delay=None, record_history=False, language=language,
@@ -1564,7 +1852,7 @@ class VoiceEngine:
     """Something to open with, where it can be talked over and is in the language she speaks."""
     greetings = voice_phrase(self.language, "voice.greetings")
     translated = language_matches(("en",), self.language) or greetings != voice_phrase("en", "voice.greetings")
-    return random.choice(greetings.split("|")) if translated and self.allow_barge_in and self._can_speak(self.language) else ""
+    return random.choice(greetings.split("|")) if translated and self.allow_barge_in and not self._muted.is_set() and self._can_speak(self.language) else ""
 
   def _next_filler(self, language: str) -> str:
     fillers = (
@@ -1721,7 +2009,15 @@ class VoiceEngine:
   ) -> None:
     language = language or self.language
     speaks = self._can_speak(language)
-    self.overlay.update(text_reply=not speaks, right_to_left=locale_settings(language).get("direction") == "rtl")
+    is_muted = self._muted.is_set()
+    with self._turn_lock:
+      turn_history_gen = self._history_gen
+    self.overlay.update(
+      text_reply=(not speaks) or is_muted,
+      muted=is_muted,
+      filler=False,
+      right_to_left=locale_settings(language).get("direction") == "rtl",
+    )
     clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
     confirmation_done = threading.Event()
     spoken_parts: list[str] = []
@@ -1745,7 +2041,7 @@ class VoiceEngine:
     def emit_filler(phrase: str) -> None:
       nonlocal filler_sent
       cleaned = phrase.strip()
-      if not speaks or not cleaned or cancelled():
+      if not speaks or not cleaned or self._muted.is_set() or cancelled():
         return
       with filler_lock:
         if real_clause_started or filler_sent or cancelled():
@@ -1768,16 +2064,30 @@ class VoiceEngine:
           if item is None or cancelled():
             break
           clause, is_filler = item
+          if is_filler is True and (first_clause_arrived.is_set() or self._muted.is_set()):
+            continue
           pcm, sr = b"", 0
-          if speaks:
-            pcm, sr = synthesize_speech(
-              self.client if is_filler else speech_client,
-              clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=cancelled,
-              language=language if language != "en" or self.language != "en" else "",
-            )
-            if not pcm:
-              if isinstance(is_filler, Confirmation):
-                confirmation_done.set()
+          if speaks and not self._muted.is_set():
+            tts_cancel = lambda: cancelled() or self._muted.is_set()
+            times_muted = self._times_muted
+            try:
+              pcm, sr = synthesize_speech(
+                self.client if is_filler else speech_client,
+                clause, voice=self.voice, speed=DEFAULT_SPEED, cancel_check=tts_cancel,
+                language=language if language != "en" or self.language != "en" else "",
+              )
+            except Exception:
+              if self._times_muted == times_muted:  # otherwise muting broke it off, and the reply goes on
+                raise
+            if not pcm and not isinstance(is_filler, Confirmation) and not self._muted.is_set():
+              continue
+          if self._muted.is_set():
+            if not isinstance(is_filler, Confirmation):
+              if is_filler is False:
+                self.overlay.update(
+                  active=True, phase="thinking", text_reply=True, muted=True, filler=False,
+                  assistant_text="".join(reply_parts) or " ".join(spoken_parts) or clause,
+                )
               continue
           if cancelled():
             continue
@@ -1814,13 +2124,39 @@ class VoiceEngine:
             self._confirm(is_filler, clause, pcm, sr, cancelled, language)
             confirmation_done.set()
             continue
+          if self._muted.is_set():
+            self._speaking_event.clear()
+            self._thinking_event.set()
+            self._speech_cooldown_until = 0.0
+            if is_filler is False:
+              self.overlay.update(
+                active=True, phase="thinking", text_reply=True, muted=True, filler=False,
+                assistant_text="".join(reply_parts) or " ".join(spoken_parts) or clause,
+              )
+            continue
           self._thinking_event.clear()
           self._speaking_event.set()
           display_text = clause if is_filler and not spoken_parts else " ".join(spoken_parts)
           self._last_spoken_text = display_text
           self._last_spoken_at = time.monotonic()
-          self.overlay.update(active=True, phase="speaking", assistant_text=clause)  # what is heard now, as there is no room for all
+          self.overlay.update(
+            active=True, phase="speaking", assistant_text=clause,
+            text_reply=False, muted=False, filler=bool(is_filler is True),
+            speech_started_at_ms=0,
+            speech_word_starts_ms=word_timing.word_starts_ms(clause, word_timing.estimated_ms(clause)),
+          )
+          if is_filler is False:
+            pcm = self._timed_speech(clause, pcm, sr, lambda: cancelled() or self._muted.is_set())
           played = self.player.play_pcm_s16(pcm, sr)
+          if self._muted.is_set():
+            self._speaking_event.clear()
+            self._thinking_event.set()
+            self._speech_cooldown_until = 0.0
+            self.overlay.update(
+              active=True, phase="thinking", text_reply=True, muted=True, filler=False,
+              assistant_text="".join(reply_parts) or " ".join(spoken_parts) or clause,
+            )
+            continue
           self._last_spoken_at = time.monotonic()
           if not played:
             playback_aborted.set()
@@ -1828,7 +2164,7 @@ class VoiceEngine:
           if is_filler and not first_clause_arrived.is_set() and not cancelled():
             self._speaking_event.clear()
             self._thinking_event.set()
-            self.overlay.update(active=True, phase="thinking", assistant_text=clause)
+            self.overlay.update(active=True, phase="thinking", assistant_text=clause, filler=True)
       except Exception as exc:
         playback_aborted.set()
         if self._is_current_turn(turn_id, turn_cancel):
@@ -1853,6 +2189,7 @@ class VoiceEngine:
 
     resolved_stream = token_stream(emit_filler) if callable(token_stream) else token_stream
     chunker = SpokenProseChunker()
+    last_muted_flush = 0.0
     try:
       for token in chain(resolved_stream, (None,)):
         if cancelled():
@@ -1860,6 +2197,14 @@ class VoiceEngine:
         is_confirmation = isinstance(token, Confirmation)
         if isinstance(token, str):
           reply_parts.append(token)
+          if self._muted.is_set():
+            now_m = time.monotonic()
+            if now_m - last_muted_flush >= 0.06:
+              last_muted_flush = now_m
+              self.overlay.update(
+                active=True, phase="thinking", text_reply=True, muted=True, filler=False,
+                assistant_text="".join(reply_parts),
+              )
         if speaks:
           for clause in chunker.flush() if is_confirmation or token is None else chunker.feed(token):
             with filler_lock:
@@ -1893,13 +2238,49 @@ class VoiceEngine:
       if not self._stop_event.is_set() and self._saying is saying:
         self._saying = None
       return
-    if not speaks:
-      self.overlay.update(active=True, phase="thinking", assistant_text=full_reply)
+    if not speaks or self._muted.is_set():
+      self.overlay.update(
+        active=True, phase="thinking", text_reply=True, muted=self._muted.is_set(), filler=False,
+        assistant_text=full_reply,
+      )
     if full_reply.strip():
       if record_history:
-        self._remember(user_text, full_reply)
-      if self.once and not speaks:
+        self._remember(user_text, full_reply, expected_gen=turn_history_gen)
+      if self.once and (not speaks or self._muted.is_set()):
         turn_cancel.wait(min(45.0, max(4.0, len(full_reply) / 9)))
+
+  def _timed_speech(
+    self, clause: str, pcm: bytes | Iterator[bytes], sample_rate: int, stopped: Callable[[], bool],
+  ) -> bytes | Iterator[bytes]:
+    """Tell the HUD when each word of the clause is heard. The HUD follows the clock from there."""
+    def show(started_at_ms: int, duration_ms: int) -> None:
+      starts = word_timing.word_starts_ms(clause, duration_ms)
+      if starts and not stopped():
+        self.overlay.update(speech_started_at_ms=started_at_ms, speech_word_starts_ms=starts)
+
+    if isinstance(pcm, bytes):
+      span = word_timing.audible(pcm)
+      if span:
+        first, last = (sample * 1000 // sample_rate for sample in span)
+        show(word_timing.heard_at_ms() + first, last - first)
+      return pcm
+
+    expected = word_timing.estimated_ms(clause)
+    began = 0
+
+    def started(at_ms: int) -> None:
+      nonlocal began
+      began = at_ms
+      show(began, round(expected * self._speech_pace))
+
+    def ended(duration_ms: int) -> None:
+      # Only now is the length known, so what is left of the clause is put right.
+      show(began, duration_ms)
+      if expected:
+        pace = min(3.0, max(0.33, duration_ms / expected))
+        self._speech_pace = (self._speech_pace + pace) / 2
+
+    return word_timing.watched(pcm, sample_rate, started, ended)
 
   def _put_clause(
     self,
@@ -1942,6 +2323,7 @@ class VoiceEngine:
     greeted = self.greet_after_secs is None
     frames = iter(frame_iter)
 
+    self._start_control_server()
     self.overlay.update(
       active=True,
       phase="listening",
@@ -1949,6 +2331,7 @@ class VoiceEngine:
       user_text="",
       assistant_text=self.recognition_notice,
       text_reply=bool(self.recognition_notice),
+      muted=self._muted.is_set(),
       brain=self.brain.name,
       aec=self.aec_active,
     )
@@ -2138,6 +2521,7 @@ class VoiceEngine:
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break
     finally:
+      self._stop_control_server()
       if prepared is not None:
         prepared.cancel()
       self.cancel_bg_tasks()
@@ -2210,6 +2594,13 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           player = AudioPlayer()
           speaker_aec_barge_in = (not headphones) and aec.active and aec.monitor_mode
           _vlog("session_start", voice=chosen_voice, aec=aec.active)
+          heard_by = brain.agent
+          engine_box: list[VoiceEngine] = []
+
+          def _flush_conversation() -> None:
+            if engine_box:
+              conversation.keep(rdir, heard_by, {**engine_box[0].conversation(), "session": brain.session, "switched": brain.switched})
+
           engine = VoiceEngine(
             client=client,
             brain=brain,
@@ -2229,13 +2620,15 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             requested_language=requested_language,
             greet_after_secs=None if once else GREET_AFTER_SECS,
             allow_local_reflex=allow_desktop_actions,
+            muted=load_mute_preference(),
+            on_history_change=_flush_conversation,
+            control_dir=rdir,
           )
+          engine_box.append(engine)
           active_engine = engine
           if stop_requested:
             engine.request_stop()
             return 0
-
-          heard_by = brain.agent
           # Speech from another machine would hear what was on the screen too.
           engine.take_up(conversation.kept(rdir, heard_by, screen=brain.answers_here and allow_desktop_actions))
           try:

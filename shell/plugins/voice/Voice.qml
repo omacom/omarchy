@@ -30,6 +30,24 @@ Item {
   property bool yourTurn: false
   property string command: ""
   property string directory: ""
+  property bool stateMuted: false
+  property bool configSubtitles: false
+  property bool configMuted: false
+  readonly property bool muted: stateMuted || configMuted
+  property bool menuOpen: false
+  property bool historyOpen: false
+  property string historyTab: "conversation"
+  readonly property bool popupOpen: (menuOpen || historyOpen) && confirmation === ""
+  property string subtitleUserText: ""
+  property string subtitleAssistantText: ""
+  property bool subtitlesDone: false  // the words stay as they are while they fade
+  property double speechStartedAtMs: 0
+  property var speechWordStartsMs: []
+  property var historyEntries: []
+  property string liveNotifRaw: ""
+  property string historyNotifRaw: ""
+  property var omiNotifications: []
+  readonly property bool subtitleVisible: root.opened && root.configSubtitles && !root.muted && root.replyText === "" && root.confirmation === "" && !root.subtitlesDone && (root.subtitleUserText !== "" || root.subtitleAssistantText !== "")
   property string configEffect: "auto"
   property string overrideEffect: ""
   readonly property string effect: overrideEffect !== "" ? overrideEffect : configEffect
@@ -42,9 +60,13 @@ Item {
 
   readonly property string runtimeDir: Quickshell.env("XDG_RUNTIME_DIR") || ""
   readonly property string stateFilePath: runtimeDir !== "" ? (runtimeDir + "/omarchy-voice/state.json") : ""
+  readonly property string conversationFilePath: runtimeDir !== "" ? (runtimeDir + "/omarchy-voice/conversation.json") : ""
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || ((Quickshell.env("HOME") || "") + "/.config")
   readonly property string configFilePath: configHome !== "" ? (configHome + "/omarchy/voice.json") : ""
   readonly property string userEffectsDir: configHome !== "" ? (configHome + "/omarchy/voice/effects") : ""
+  readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || ((Quickshell.env("HOME") || "") + "/.local/state")
+  readonly property string notifLivePath: stateHome !== "" ? (stateHome + "/omarchy/notifications/live.json") : ""
+  readonly property string notifHistoryPath: stateHome !== "" ? (stateHome + "/omarchy/notifications/history.json") : ""
   readonly property string effectSource: VoiceModel.effectSource(root.effect, root.userEffectsDir, Commons.Color.pick("omi.shape", ""))
 
   // The light is redrawn only while the HUD is open and motion is allowed, so
@@ -220,8 +242,50 @@ Item {
   onSpeakingChanged: root.repaintRequested()
   onPhaseColorChanged: root.repaintRequested()
   onGlowCoreChanged: root.repaintRequested()
-  onOpenedChanged: if (root.opened) root.repaintRequested()
+  onOpenedChanged: {
+    if (root.opened) {
+      root.repaintRequested()
+      if (root.conversationFilePath !== "") conversationFile.reload()
+    } else {
+      root.closePopups()
+      subtitleClearTimer.stop()
+      root.subtitleUserText = ""
+      root.subtitleAssistantText = ""
+    }
+  }
+  // An approval takes the place of whatever is open.
+  onConfirmationChanged: if (root.confirmation !== "") root.closePopups()
   onMistChanged: root.repaintRequested()
+
+  function toggleMenu() {
+    if (!root.opened || root.confirmation !== "") return
+    if (root.historyOpen) {
+      root.historyOpen = false
+      root.menuOpen = true
+      return
+    }
+    root.menuOpen = !root.menuOpen
+  }
+
+  function toggleHistory() {
+    if (!root.opened || root.confirmation !== "") return
+    root.menuOpen = false
+    root.historyOpen = !root.historyOpen
+    if (root.historyOpen) {
+      if (root.conversationFilePath !== "") conversationFile.reload()
+      if (root.notifLivePath !== "") notifLiveFile.reload()
+      if (root.notifHistoryPath !== "") notifHistoryFile.reload()
+    }
+  }
+
+  function closePopups() {
+    root.menuOpen = false
+    root.historyOpen = false
+  }
+
+  function rebuildNotifications() {
+    root.omiNotifications = VoiceModel.filterOmiNotifications(root.liveNotifRaw, root.historyNotifRaw)
+  }
 
   function applyState(payloadJson) {
     var next = VoiceModel.stateFromPayload(payloadJson)
@@ -230,6 +294,7 @@ Item {
     if (next.opened) {
       phase = next.phase
       bgTasks = next.bgTasks
+      stateMuted = next.muted
       replyText = next.replyText
       rightToLeft = next.rightToLeft
       overrideEffect = next.effect
@@ -237,13 +302,33 @@ Item {
       directory = next.directory
       keys = next.keys
       yourTurn = next.yourTurn
+
+      // Once Omi listens again, the last words stay up for a moment and go.
+      if (next.phase === "listening") {
+        if (!subtitlesDone && !subtitleClearTimer.running) subtitleClearTimer.restart()
+      } else {
+        subtitleClearTimer.stop()
+        if (subtitlesDone || next.spokenText === "" || next.userText !== subtitleUserText) {
+          subtitlesDone = false
+          subtitleUserText = next.userText
+          subtitleAssistantText = ""
+        }
+        if (next.spokenText !== "" && !next.isFiller) {
+          speechWordStartsMs = next.replyText === "" ? next.speechWordStartsMs : []
+          speechStartedAtMs = next.speechStartedAtMs
+          subtitleAssistantText = next.spokenText
+        }
+      }
     }
     confirmation = next.confirmation
     opened = next.opened
   }
 
   function applyConfig(configJson) {
-    configEffect = VoiceModel.effectFromConfig(configJson)
+    var prefs = VoiceModel.prefsFromConfig(configJson)
+    configEffect = prefs.effect
+    configSubtitles = prefs.subtitles
+    configMuted = prefs.muted
   }
 
   function refreshFromFile() {
@@ -286,6 +371,13 @@ Item {
     onLoadFailed: root.close()
   }
 
+  Timer {
+    id: subtitleClearTimer
+    interval: 1800
+    repeat: false
+    onTriggered: root.subtitlesDone = true
+  }
+
   FileView {
     id: configFile
     path: root.configFilePath
@@ -293,7 +385,49 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.applyConfig(text())
-    onLoadFailed: root.configEffect = "auto"
+    onLoadFailed: root.applyConfig("")
+  }
+
+  FileView {
+    id: conversationFile
+    path: root.conversationFilePath
+    watchChanges: root.opened || root.historyOpen
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.historyEntries = VoiceModel.parseHistory(text(), root.opened)
+    onLoadFailed: root.historyEntries = []
+  }
+
+  FileView {
+    id: notifLiveFile
+    path: root.notifLivePath
+    watchChanges: root.historyOpen
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      root.liveNotifRaw = text()
+      root.rebuildNotifications()
+    }
+    onLoadFailed: {
+      root.liveNotifRaw = ""
+      root.rebuildNotifications()
+    }
+  }
+
+  FileView {
+    id: notifHistoryFile
+    path: root.notifHistoryPath
+    watchChanges: root.historyOpen
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      root.historyNotifRaw = text()
+      root.rebuildNotifications()
+    }
+    onLoadFailed: {
+      root.historyNotifRaw = ""
+      root.rebuildNotifications()
+    }
   }
 
   FileView {
@@ -317,6 +451,21 @@ Item {
       root.configEffect = VoiceModel.normalizeEffectName(name)
       return root.effect
     }
+    function toggleMenu(): string {
+      root.toggleMenu()
+      return root.menuOpen ? "open" : "closed"
+    }
+    function toggleHistory(tab: string): string {
+      var wantTab = (tab === "conversation" || tab === "notifications") ? tab : ""
+      if (root.historyOpen && wantTab !== "" && root.historyTab !== wantTab) {
+        root.historyTab = wantTab
+        Qt.callLater(historyDrawer.scrollToEdge)
+        return "open"
+      }
+      if (wantTab !== "") root.historyTab = wantTab
+      root.toggleHistory()
+      return root.historyOpen ? "open" : "closed"
+    }
     function close(): string {
       root.close()
       return "ok"
@@ -326,13 +475,26 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened || root.presence > 0
-    shownKeyboardFocus: root.confirmation ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    shownKeyboardFocus: root.confirmation || root.popupOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
     mask: Region {
       item: effectLoader.item ? effectLoader.item.stopHitArea : null
       Region { item: effectLoader.item && effectLoader.item.openHitArea ? effectLoader.item.openHitArea : null }
       Region { item: commandPreview.visible ? commandPreview : null }
       Region { item: replyPreview.visible ? replyPreview : null }
+      Region { item: root.popupOpen ? popupBackdrop : null }
+    }
+
+    // Takes the click or Escape that closes the menu or the history.
+    MouseArea {
+      id: popupBackdrop
+      anchors.fill: parent
+      enabled: root.popupOpen
+      acceptedButtons: Qt.AllButtons
+      onPressed: root.closePopups()
+      focus: root.popupOpen
+      onEnabledChanged: if (enabled) forceActiveFocus()
+      Keys.onEscapePressed: root.closePopups()
     }
 
     // Nobody touches anything while Omi works or talks. Listening alone lets the screen rest.
@@ -422,7 +584,7 @@ Item {
       opacity: root.presence
       keys: root.keys
       highlighted: root.yourTurn
-      anchors { bottom: replyPreview.visible ? replyPreview.top : replyPreview.bottom; bottomMargin: replyPreview.visible ? Style.space(16) : 0; horizontalCenter: parent.horizontalCenter }
+      anchors { bottom: replyPreview.visible ? replyPreview.top : (subtitleBar.visible ? subtitleBar.top : replyPreview.bottom); bottomMargin: (replyPreview.visible || subtitleBar.visible) ? Commons.Style.space(16) : 0; horizontalCenter: parent.horizontalCenter }
 
       // Shows what to do, until it is done.
       SequentialAnimation {
@@ -434,6 +596,21 @@ Item {
         PauseAnimation { duration: Style.duration(220) }
         PropertyAction { target: keyCaps; property: "pressed"; value: false }
       }
+    }
+
+    SubtitleBar {
+      id: subtitleBar
+      hud: root
+    }
+
+    VoiceContextMenu {
+      id: contextMenu
+      hud: root
+    }
+
+    HistoryDrawer {
+      id: historyDrawer
+      hud: root
     }
 
     Loader {
