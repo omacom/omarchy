@@ -114,7 +114,7 @@ priv() {
     echo "omarchy-windows-vm: refusing to run a non-root-owned command as root" >&2
     return 1
   }
-  pkexec "$target" __priv "$action" "$@"
+  omarchy-pkexec "$target" __priv "$action" "$@"
 }
 
 dc() { docker-compose -f "$COMPOSE_FILE" "$@"; }

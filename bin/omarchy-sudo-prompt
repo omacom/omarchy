@@ -20,7 +20,7 @@ if [[ -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny ]]; then
   if [[ -n ${OMARCHY_SUDO_REASON:-} ]]; then
     omarchy-shell -q omarchy.polkit expect "${command[*]}" "$OMARCHY_SUDO_REASON" &>/dev/null || true
   fi
-  exec pkexec "${command[@]}"
+  exec omarchy-pkexec "${command[@]}"
 else
   exec sudo "${command[@]}"
 fi

@@ -44,5 +44,5 @@ elif [[ -t 0 ]] || sudo -n -l -l "$PACKAGED_PATH" 2>/dev/null | grep -q '!authen
   # blanket %wheel rule. Without it, and without a terminal, polkit asks.
   exec sudo "$PACKAGED_PATH"
 else
-  exec pkexec "$PACKAGED_PATH"
+  exec omarchy-pkexec "$PACKAGED_PATH"
 fi

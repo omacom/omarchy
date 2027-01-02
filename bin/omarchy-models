@@ -49,7 +49,7 @@ if [[ ${1:-} == "use" ]] && ! asking_for_help "${@:2}"; then
       echo "Installing ${packages[*]}"
       install=(/usr/bin/pacman -S --noconfirm --needed -- "${packages[@]}")
       omarchy-shell -q omarchy.polkit expect "${install[*]}" "$(omarchy-i18n models.packagesReason)" >/dev/null 2>&1 || true
-      pkexec "${install[@]}"
+      omarchy-pkexec "${install[@]}"
       status=$?
       if (( status == 126 )); then
         echo "Error: Authentication was cancelled"

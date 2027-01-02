@@ -68,7 +68,7 @@ require_root() {
     # screen, and offer to authenticate as someone else.
     exec sudo "$PACKAGED_PATH" "$@"
   else
-    exec pkexec "$PACKAGED_PATH" "$@"
+    exec omarchy-pkexec "$PACKAGED_PATH" "$@"
   fi
 }
 
