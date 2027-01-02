@@ -62,6 +62,26 @@ A fatal error while an override runs can prevent the desktop from starting. A sy
 
 Once you can log in, fix the saved copy before moving it back. `bash -n` catches syntax errors without running the file. Keep a working terminal open while testing changes.
 
+### I get a new keyring prompt and my browser signs me out
+
+When GNOME Keyring 51.1 saves an entry containing line breaks to a passwordless keyring, it can fail to read that keyring the next time you sign in. Browsers such as Chrome, Brave and Chromium can then lose access to the keys they use to open saved website sessions. To check for this failure, run:
+
+```bash
+journalctl -b --no-pager -g 'keyring was in an invalid or unrecognized format'
+```
+
+If the search finds nothing, this boot's journal doesn't confirm this problem. If it names a keyring such as `Default_keyring.keyring`, quit your browser and make a private copy of `~/.local/share/keyrings/` before changing anything. Keep the whole directory, including the `default` file and any replacement keyrings. The original may still hold your browser storage keys, and a replacement may hold newer credentials. Keep the backup out of shared or synced folders because passwordless keyrings can contain readable secrets.
+
+If the keyring is still unreadable, stop here and see [the recovery discussion](https://github.com/omacom/omarchy/issues/12563). The steps below check automatic unlock on greetd **after** you've recovered your entries into an encrypted **Login** keyring (`~/.local/share/keyrings/login.keyring`).
+
+1. Open _Passwords and Keys_ (install it with `omarchy pkg add seahorse` if needed). Check that **Login** contains your browser's original **Safe Storage** entry. If it's still in another keyring, keep both and finish recovery before continuing.
+2. Right-click **Login** and choose _Change Password_ if you need to match your Linux account password. Then choose _Set as Default_.
+3. If the desktop signs you in automatically, turn off autologin with `sudo omarchy-system-login --no-autologin`. Leave it off so the login screen can pass your password to the keyring.
+4. Reboot and type your Linux account password at the desktop login screen.
+5. Run `journalctl -b -u greetd --no-pager` and look for `gkr-pam: unlocked login keyring`. In _Passwords and Keys_, check that **Login** is already unlocked before opening your browser. If it's still locked, check that the passwords match and that you signed in with a password, then repeat step 4.
+
+You may need to sign back into sites whose cookies were lost. If you change your account password later, update the **Login** keyring password in _Passwords and Keys_ too.
+
 ### The desktop won't start, or the machine has too little memory for it
 
 Tiny is Omarchy with everything but the window manager taken away. You get Hyprland with your hotkeys and real windows, a small status bar with the workspaces, clock, and battery, and a small launcher on `Super + Space` that opens apps and reboots or shuts down. The top bar, panels, notifications, and animations stay off.
