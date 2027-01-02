@@ -1,0 +1,161 @@
+#!/bin/bash
+
+# omarchy:summary=Read or set the Framework EC battery charge limit
+# omarchy:args=<get|on|off>
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Pin PATH to trusted system directories when running as root so a dev-linked
+# checkout bin/ on secure_path cannot hijack any command lookup.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+fi
+
+# The path etc/sudoers.d/omarchy-framework-charge-limit names. Always elevate
+# the installed binary rather than $0 so the sudoers rule matches even when
+# $OMARCHY_PATH points at a dev checkout.
+PACKAGED_PATH=/usr/bin/omarchy-framework-charge-limit
+
+usage() {
+  echo "Usage: omarchy-framework-charge-limit <get|on|off>" >&2
+}
+
+if (( $# != 1 )); then
+  usage
+  exit 1
+fi
+
+action=$1
+case "$action" in
+  get | on | off) ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac
+
+sudo_grants_passwordless() {
+  sudo -n -l -l "$PACKAGED_PATH" "$@" 2>/dev/null | grep -q '!authenticate'
+}
+
+if (( EUID != 0 )); then
+  if [[ $action == "get" ]]; then
+    if sudo_grants_passwordless get; then
+      exec sudo -n "$PACKAGED_PATH" get
+    else
+      exit 1
+    fi
+  elif [[ -t 0 ]] || sudo_grants_passwordless "$action"; then
+    exec sudo "$PACKAGED_PATH" "$action"
+  else
+    exec pkexec "$PACKAGED_PATH" "$action"
+  fi
+else
+  exec /usr/bin/python3 -I - "$action" <<'PY'
+import fcntl
+import os
+import stat
+import struct
+import sys
+
+DMI_VENDOR_PATH = "/sys/class/dmi/id/sys_vendor"
+CROS_EC_PATH = "/dev/cros_ec"
+CROS_EC_DEV_IOCXCMD = 0xC014EC00
+EC_CMD_CHARGE_LIMIT_CONTROL = 0x3E03
+EC_RES_INVALID_COMMAND = 1
+CHG_LIMIT_SET = 0x02
+CHG_LIMIT_GET = 0x08
+CHG_LIMIT_OVERRIDE = 0x80
+HEADER_FMT = "<5I"
+HEADER_SIZE = struct.calcsize(HEADER_FMT)
+
+
+def ec_cmd(fd, outsize, insize, payload):
+  buf = bytearray(HEADER_SIZE + max(outsize, insize))
+  struct.pack_into(
+    HEADER_FMT, buf, 0, 0, EC_CMD_CHARGE_LIMIT_CONTROL, outsize, insize, 0
+  )
+  buf[HEADER_SIZE : HEADER_SIZE + len(payload)] = payload
+  ret = fcntl.ioctl(fd, CROS_EC_DEV_IOCXCMD, buf, True)
+  result = struct.unpack_from("<I", buf, 16)[0]
+  if result == EC_RES_INVALID_COMMAND:
+    raise NotImplementedError("EC does not support charge limits")
+  if result != 0:
+    raise RuntimeError(f"EC_CMD_CHARGE_LIMIT_CONTROL failed with result {result}")
+  if ret < insize:
+    raise OSError(f"short cros_ec response: {ret} < {insize}")
+  return bytes(buf[HEADER_SIZE : HEADER_SIZE + insize])
+
+
+def read_limit(fd):
+  resp = ec_cmd(fd, 3, 2, bytes([CHG_LIMIT_GET, 0xFF, 0xFF]))
+  max_pct = resp[0]
+  if (max_pct & CHG_LIMIT_OVERRIDE) != 0 or max_pct == 0 or max_pct >= 100:
+    return 100
+  if 20 <= max_pct < 100:
+    return max_pct
+  raise ValueError(f"invalid Framework EC charge limit: {max_pct}")
+
+
+def set_limit(fd, target):
+  ec_cmd(fd, 3, 0, bytes([CHG_LIMIT_SET, target, 0]))
+  actual = read_limit(fd)
+  if actual != target:
+    raise RuntimeError(
+      f"Framework EC charge limit readback mismatch: expected {target}, got {actual}"
+    )
+
+
+def main(argv):
+  if len(argv) != 1 or argv[0] not in ("get", "on", "off"):
+    print("Usage: omarchy-framework-charge-limit <get|on|off>", file=sys.stderr)
+    return 1
+  action = argv[0]
+
+  try:
+    with open(DMI_VENDOR_PATH, "r", encoding="utf-8", errors="replace") as fh:
+      vendor = fh.read().strip()
+  except OSError as exc:
+    if action != "get":
+      print(f"omarchy-framework-charge-limit: {exc}", file=sys.stderr)
+    return 1
+  if vendor != "Framework":
+    if action != "get":
+      print("omarchy-framework-charge-limit: not a Framework system", file=sys.stderr)
+    return 1
+
+  try:
+    fd = os.open(CROS_EC_PATH, os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW)
+  except OSError as exc:
+    if action != "get":
+      print(f"omarchy-framework-charge-limit: {exc}", file=sys.stderr)
+    return 1
+
+  try:
+    if not stat.S_ISCHR(os.fstat(fd).st_mode):
+      if action != "get":
+        print(
+          "omarchy-framework-charge-limit: /dev/cros_ec is not a character device",
+          file=sys.stderr,
+        )
+      return 1
+
+    if action == "get":
+      print(read_limit(fd))
+    elif action == "on":
+      set_limit(fd, 80)
+    else:
+      set_limit(fd, 100)
+    return 0
+  except (OSError, RuntimeError, ValueError) as exc:
+    print(f"omarchy-framework-charge-limit: {exc}", file=sys.stderr)
+    return 3 if isinstance(exc, NotImplementedError) else 1
+  finally:
+    os.close(fd)
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))
+PY
+fi

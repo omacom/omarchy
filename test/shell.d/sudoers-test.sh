@@ -19,6 +19,7 @@ declare -A expected=(
   [omarchy-bluetooth]='%wheel ALL=(root) NOPASSWD: /usr/bin/systemctl start bluetooth.service, /usr/bin/systemctl stop bluetooth.service'
   [omarchy-chromium-claude]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-install-chromium-claude ""'
   [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP'
+  [omarchy-framework-charge-limit]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-framework-charge-limit get, /usr/bin/omarchy-framework-charge-limit on, /usr/bin/omarchy-framework-charge-limit off'
   [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
   [omarchy-login]='greeter ALL=(root) NOPASSWD: /usr/bin/omarchy-login-match "", /usr/bin/omarchy-login-resume ""
 ALL ALL=(root) NOPASSWD: /usr/bin/omarchy-login-screen "", /usr/bin/omarchy-user-usage "", /usr/bin/omarchy-user-helper password'
@@ -134,10 +135,20 @@ omarchy-network-speedtest|refuse|/usr/bin/iw|dev ../wlan0 scan abort
 omarchy-network-speedtest|refuse|/usr/bin/iw|dev wlan0 set power_save off
 omarchy-network-speedtest|refuse|/usr/bin/iw|reg set US
 omarchy-network-speedtest|refuse|/usr/bin/iw|
+omarchy-framework-charge-limit|permit|/usr/bin/omarchy-framework-charge-limit|get
+omarchy-framework-charge-limit|permit|/usr/bin/omarchy-framework-charge-limit|on
+omarchy-framework-charge-limit|permit|/usr/bin/omarchy-framework-charge-limit|off
+omarchy-framework-charge-limit|refuse|/usr/bin/omarchy-framework-charge-limit|
+omarchy-framework-charge-limit|refuse|/usr/bin/omarchy-framework-charge-limit|set
+omarchy-framework-charge-limit|refuse|/usr/bin/omarchy-framework-charge-limit|set 80
+omarchy-framework-charge-limit|refuse|/usr/bin/omarchy-framework-charge-limit|on off
+omarchy-framework-charge-limit|refuse|/usr/bin/omarchy-framework-charge-limit|on;id
+omarchy-framework-charge-limit|refuse|/usr/bin/omarchy-framework-charge-limit|--help
 ROWS
 pass "the timezone rule only admits zone names to the timezone setter"
 pass "the Claude extension rule admits the helper with no arguments and nothing else"
 pass "the speed test rule admits only scan abort on valid interface names"
+pass "the Framework charge limit rule admits only get, on, and off"
 
 # --- Root halves resolve helpers from a trusted PATH ---
 
@@ -152,7 +163,7 @@ if unshare --user --map-root-user --mount true 2>/dev/null; then
   poison_dir="$test_tmp/poison"
   poison_ran="$test_tmp/poison-ran"
   mkdir -p "$poison_dir" "$test_tmp/run"
-  for helper in awk dirname flock grep install jq localedef mktemp readlink rm sed tee tr; do
+  for helper in awk dirname flock grep install jq localedef mktemp python3 readlink rm sed tee tr; do
     cat >"$poison_dir/$helper" <<SH
 #!/bin/bash
 printf '%s\n' "$helper" >>"$poison_ran"
@@ -252,6 +263,10 @@ SH
   [[ ! -e $etc/opt/chrome ]] ||
     fail "root omarchy-theme-set-browser-policy does not create a policy root for a browser that is not installed"
 
+  etc=$(scratch_etc framework-charge-limit)
+  as_root "$etc" "$ROOT/bin/omarchy-framework-charge-limit" get </dev/null >/dev/null 2>&1 || true
+  assert_trusted_path omarchy-framework-charge-limit
+
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else
   skip "no unprivileged user and mount namespace; skipping the root trusted-PATH probes"
@@ -339,9 +354,27 @@ omarchy-dns|omarchy-dns|AliDNS|sudo /usr/bin/omarchy-dns AliDNS
 omarchy-dns|omarchy-dns|DHCP|sudo /usr/bin/omarchy-dns DHCP
 omarchy-dns|omarchy-dns|cloudflare|sudo /usr/bin/omarchy-dns Cloudflare
 omarchy-dns|omarchy-dns|Custom|pkexec /usr/bin/omarchy-dns Custom
+omarchy-framework-charge-limit|omarchy-framework-charge-limit|on|sudo /usr/bin/omarchy-framework-charge-limit on
+omarchy-framework-charge-limit|omarchy-framework-charge-limit|off|sudo /usr/bin/omarchy-framework-charge-limit off
 omarchy-theme-browser|omarchy-theme-set-browser-policy|1c2027|sudo /usr/bin/omarchy-theme-set-browser-policy 1c2027
 ROWS
 pass "helpers take the passwordless sudo grant where it reaches and polkit elsewhere"
+
+got=$(elevation_for omarchy-framework-charge-limit omarchy-framework-charge-limit get)
+[[ $got == "sudo -n /usr/bin/omarchy-framework-charge-limit get" ]] ||
+  fail "omarchy-framework-charge-limit get takes the passwordless grant with sudo -n" "got: $got"
+got=$(OMARCHY_PATH="$test_tmp/checkout" elevation_for omarchy-framework-charge-limit omarchy-framework-charge-limit get)
+[[ $got == "sudo -n /usr/bin/omarchy-framework-charge-limit get" ]] ||
+  fail "omarchy-framework-charge-limit get elevates the system install wherever OMARCHY_PATH points" "got: $got"
+: >"$test_tmp/elevation"
+if STUB_DROPIN="" ELEVATION_LOG="$test_tmp/elevation" PATH="$stub_bin:$PATH" \
+  bash "$ROOT/bin/omarchy-framework-charge-limit" get </dev/null >/dev/null 2>&1; then
+  fail "omarchy-framework-charge-limit get exits non-zero without the passwordless grant"
+fi
+got=$(cat "$test_tmp/elevation")
+[[ -z $got ]] ||
+  fail "omarchy-framework-charge-limit get never invokes pkexec without the passwordless grant" "got: $got"
+pass "omarchy-framework-charge-limit get takes sudo -n with the grant and never invokes pkexec without it"
 
 # The Claude extension installer takes no arguments and exits before elevating
 # once this machine already has the extension seeded, so it is only probed
@@ -384,4 +417,10 @@ for bad in Quad9 "Cloudflare;id" "Cloudflare Google"; do
   expect_rejected omarchy-dns omarchy-dns "$bad"
 done
 expect_rejected omarchy-dns omarchy-dns Cloudflare Google
+for bad in "" set "set 80" "on off" "on;id" --help '$(id)'; do
+  expect_rejected omarchy-framework-charge-limit omarchy-framework-charge-limit "$bad"
+done
+expect_rejected omarchy-framework-charge-limit omarchy-framework-charge-limit
+expect_rejected omarchy-framework-charge-limit omarchy-framework-charge-limit set 80
+expect_rejected omarchy-framework-charge-limit omarchy-framework-charge-limit on off
 pass "helpers reject malformed arguments before elevating"

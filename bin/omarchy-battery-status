@@ -103,13 +103,20 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
+source "$OMARCHY_PATH/default/omarchy/framework-charge-limit.sh"
+
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
 # is false and sysfs is at 100%. Only fall back to UPower's thresholds when no
 # sysfs file exists (e.g. firmware-only conservation mode or test stubs).
 threshold_start=""
 threshold_end=""
-if [[ -n $sysfs_threshold_end ]]; then
+if [[ -n $framework_ec_limit ]]; then
+  if [[ $framework_ec_limit != "unknown" ]] && (( framework_ec_limit < 100 )); then
+    threshold_end=$framework_ec_limit
+    threshold_start=$framework_start
+  fi
+elif [[ -n $sysfs_threshold_end ]]; then
   if (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )); then
     threshold_end=$sysfs_threshold_end
     if [[ -n $sysfs_threshold_start ]] && (( sysfs_threshold_start > 0 && sysfs_threshold_start < threshold_end )); then
@@ -125,7 +132,7 @@ fi
 
 # The time to full counts to this battery's own limit, never another one's.
 charge_limit=${threshold_end:-100}
-if [[ -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
+if [[ -z $framework_ec_limit && -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
   if [[ -z $threshold_end ]]; then
     fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
     if [[ $fallback_end =~ ^[0-9]+$ ]] && (( fallback_end > 0 && fallback_end < 100 )); then
@@ -254,7 +261,12 @@ if [[ $shell_output == "true" ]]; then
 
   # Charge limit control metadata for the power panel.
   limit_supported=0
-  if [[ $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ]]; then
+  if [[ -n $framework_end ]]; then
+    limit_supported=1
+    upower_threshold_end=$framework_end
+    upower_threshold_start=$framework_start
+    upower_threshold_enabled=no
+  elif [[ -z $framework_ec_limit && ( $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ) ]]; then
     limit_supported=1
   fi
   printf 'limit_supported\t%s\n' "$limit_supported"

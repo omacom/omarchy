@@ -26,6 +26,13 @@ elif (( $# > 1 )); then
   usage
 fi
 
+case "$action" in
+  status | on | off | once | toggle) ;;
+  *) usage ;;
+esac
+
+source "$OMARCHY_PATH/default/omarchy/framework-charge-limit.sh"
+
 upower_prop() {
   local path=$1 prop=$2 raw
   raw=$(busctl get-property org.freedesktop.UPower "$path" org.freedesktop.UPower.Device "$prop" 2>/dev/null) || return 1
@@ -36,18 +43,20 @@ upower_prop() {
   printf '%s\n' "$raw"
 }
 
-# Enumerate all present system batteries that support hardware charge limits.
-mapfile -t battery_paths < <(
-  busctl --no-pager tree --list org.freedesktop.UPower 2>/dev/null | grep '/org/freedesktop/UPower/devices/battery_' || true
-)
-
 supported_batteries=()
-for path in "${battery_paths[@]}"; do
-  [[ -n $path ]] || continue
-  [[ $(upower_prop "$path" PowerSupply || true) == "true" ]] || continue
-  [[ $(upower_prop "$path" ChargeThresholdSupported || true) == "true" ]] || continue
-  supported_batteries+=("$path")
-done
+if [[ -z $framework_ec_limit ]]; then
+  # Enumerate all present system batteries that support hardware charge limits.
+  mapfile -t battery_paths < <(
+    busctl --no-pager tree --list org.freedesktop.UPower 2>/dev/null | grep '/org/freedesktop/UPower/devices/battery_' || true
+  )
+
+  for path in "${battery_paths[@]}"; do
+    [[ -n $path ]] || continue
+    [[ $(upower_prop "$path" PowerSupply || true) == "true" ]] || continue
+    [[ $(upower_prop "$path" ChargeThresholdSupported || true) == "true" ]] || continue
+    supported_batteries+=("$path")
+  done
+fi
 
 # The kernel's end threshold is the ground truth where it exists: UPower reports
 # a threshold as enabled even when the driver refused the values it wrote (it
@@ -71,6 +80,17 @@ threshold_enabled() {
 }
 
 effective_state() {
+  if [[ -n $framework_end ]]; then
+    if (( framework_ec_limit < 100 )); then
+      printf 'on\n'
+    elif [[ -f $once_file ]]; then
+      printf 'once\n'
+    else
+      printf 'off\n'
+    fi
+    return 0
+  fi
+
   if (( ${#supported_batteries[@]} == 0 )); then
     printf 'unsupported\n'
     return 0
@@ -96,6 +116,15 @@ effective_state() {
 
 apply_threshold() {
   local want=$1 path actual
+  if [[ -n $framework_end ]]; then
+    if [[ $want == "true" ]]; then
+      omarchy-framework-charge-limit on
+    else
+      omarchy-framework-charge-limit off
+    fi
+    return 0
+  fi
+
   if (( ${#supported_batteries[@]} == 0 )); then
     echo "Battery charge limit is not supported on this machine." >&2
     exit 1
@@ -120,7 +149,12 @@ case "$action" in
     cur=$(effective_state)
     if [[ $shell_output == "true" ]]; then
       printf 'state\t%s\n' "$cur"
-      if (( ${#supported_batteries[@]} > 0 )); then
+      if [[ -n $framework_end ]]; then
+        printf 'supported\t1\n'
+        printf 'mode\tthreshold\n'
+        printf 'end\t%s\n' "$framework_end"
+        printf 'start\t%s\n' "$framework_start"
+      elif (( ${#supported_batteries[@]} > 0 )); then
         first=${supported_batteries[0]}
         settings_mask=$(upower_prop "$first" ChargeThresholdSettingsSupported || echo "0")
         end_val=$(upower_prop "$first" ChargeEndThreshold || true)
