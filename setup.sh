@@ -115,7 +115,7 @@ fi
 
 # --- Snapdragon detection: Linux aarch64 with a Qualcomm CPU ---
 SNAPDRAGON=0
-if [[ $OS == Linux && $ARCH == aarch64 ]] && grep -qiE 'qualcomm|snapdragon' /proc/cpuinfo 2>/dev/null; then SNAPDRAGON=1; fi
+if [[ $OS == Linux && $ARCH == aarch64 ]] && grep -qiE 'qualcomm|snapdragon|CPU implementer[[:space:]]*:[[:space:]]*0x51' /proc/cpuinfo 2>/dev/null; then SNAPDRAGON=1; fi
 
 # --- resolve ISO kind (x86 / aarch64 / snapdragon) ---
 case "$ARCH" in
