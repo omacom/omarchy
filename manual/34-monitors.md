@@ -55,6 +55,8 @@ The display panel draws your screens where they sit: drag one against the side o
 
 For anything the panel doesn't cover, add `hl.monitor` entries to `~/.config/hypr/monitors.lua`. The file ships with commented examples for keeping a monitor off, modes the panel doesn't offer, 10-bit color, and variable refresh rate, and [the Hyprland monitor documentation](https://wiki.hypr.land/Configuring/Basics/Monitors/) has the rest. You can also check out [Hyprmon](https://github.com/erans/hyprmon/), if you'd like a TUI to help you with the positioning of multiple screens.
 
+An empty `output` (`""`) sets the fallback for every monitor without its own rule. Even saving just the scale in the display panel can give a monitor its own rule. Leave the fallback at Omarchy's default, `mode = "preferred"`, so a fixed mode for one screen doesn't affect others. Set that mode in a separate rule using the output name, or use `desc:` followed by the monitor description if you've disabled saved panel settings. Find both with `hyprctl monitors all`.
+
 Omarchy never edits `monitors.lua`, and choices made in the panel take precedence over any rule for the same monitor in it. If you'd rather set your monitors entirely in that file, add `omarchy_monitor_panel_settings = false` to it, and the panel's changes will last only until Hyprland reloads.
 
 ### Moving between screens
