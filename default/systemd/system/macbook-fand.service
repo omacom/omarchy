@@ -1,0 +1,11 @@
+[Unit]
+Description=MacBook fan floor control (applesmc, SMC stays in auto mode)
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/bin/omarchy-macbook-fand
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
