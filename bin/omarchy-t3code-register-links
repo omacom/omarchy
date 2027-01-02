@@ -1,0 +1,92 @@
+#!/bin/bash
+
+# omarchy:summary=Register one handler for T3 Code sign-in links
+# omarchy:hidden=true
+
+set -euo pipefail
+
+applications="$HOME/.local/share/applications"
+launcher="$applications/t3code.desktop"
+handler="$applications/com.t3tools.T3Code.desktop"
+appimage="$HOME/.local/share/t3code/T3-Code.AppImage"
+scheme=x-scheme-handler/t3code
+
+# Only edit the launcher installed by Omarchy.
+if [[ ! -f $launcher ]] || ! grep -Fxq "TryExec=$appimage" "$launcher"; then
+  exit 0
+fi
+
+tmp_files=()
+cleanup() {
+  ((${#tmp_files[@]})) && rm -f -- "${tmp_files[@]}" || true
+}
+trap cleanup EXIT
+
+# T3 Code writes this desktop ID on launch. Seed it if needed so deep links
+# also work before the first launch.
+if [[ ! -e $handler ]]; then
+  entry=$(mktemp "$applications/.t3code-handler.XXXXXXXX")
+  tmp_files+=("$entry")
+  {
+    printf '[Desktop Entry]\nType=Application\nNoDisplay=true\nTerminal=false\n'
+    awk '
+      /^\[Desktop Entry\]$/ { in_entry = 1; next }
+      /^\[/ { in_entry = 0 }
+      in_entry && /^(Name|Exec)=/ { print }
+    ' "$launcher"
+    printf 'Icon=t3code\nMimeType=%s;\n' "$scheme"
+  } >"$entry"
+  chmod 644 "$entry"
+  cp --update=none -- "$entry" "$handler"
+elif grep -Eq '^Exec=/usr/lib/t3code(-nightly)?/t3code %U$' "$handler"; then
+  # The package-to-AppImage migration removes the old binary without opening the app.
+  desktop-file-edit --set-key=Exec --set-value="\"${appimage//%/%%}\" %U" "$handler"
+fi
+
+desktop-file-edit --remove-mime-type="$scheme" "$launcher"
+update-desktop-database "$applications"
+
+# Repair writable lists if the user previously picked t3code.desktop in a chooser.
+for list in \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/hyprland-mimeapps.list" \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" \
+  "$applications/mimeapps.list"; do
+  [[ -f $list && -r $list && -w $list ]] || continue
+  grep -Fq 't3code.desktop' "$list" || continue
+
+  updated=$(mktemp)
+  tmp_files+=("$updated")
+  awk -v scheme="$scheme" -v old_id="t3code.desktop" -v new_id="com.t3tools.T3Code.desktop" '
+    function trim(s) { sub(/\r$/, "", s); gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    { line = trim($0) }
+    line ~ /^\[/ { section = line; print; next }
+    (section == "[Default Applications]" || section == "[Added Associations]") &&
+      match(line, /^[^=]+=/) && trim(substr(line, 1, RLENGTH - 1)) == scheme {
+      n = split(trim(substr(line, RLENGTH + 1)), items, ";")
+      changed = 0
+      out = ""
+      delete seen
+      for (i = 1; i <= n; i++) {
+        item = items[i]
+        if (item == "") continue
+        if (item == old_id) {
+          changed = 1
+          if (section == "[Added Associations]") continue
+          item = new_id
+        }
+        if (!(item in seen)) {
+          seen[item] = 1
+          out = out item ";"
+        }
+      }
+      if (!changed) print
+      else if (out != "") print scheme "=" out ($0 ~ /\r$/ ? "\r" : "")
+      next
+    }
+    { print }
+  ' "$list" >"$updated"
+
+  if ! cmp -s "$list" "$updated"; then
+    cat "$updated" >"$list"
+  fi
+done
