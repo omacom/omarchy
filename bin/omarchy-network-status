@@ -20,10 +20,36 @@ case "${1:-}" in
     ;;
 esac
 
-print_status() {
-  local device nm state ssid signal freq
+select_route() {
+  local v6_probe=2606:4700:4700::1111 v6_route v6_iface prefer_v6=false
 
-  device=$(ip route get "$internet_probe" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
+  iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
+
+  # Prefer native IPv6 over IPv4 service continuity (CLAT).
+  if [[ -z $iface ]] || jq -e '.[0] | .via.family == "inet6" or
+    ((.prefsrc // .src // "") | test("^192\\.0\\.0\\.[0-7]$"))
+  ' <<<"$route_json" >/dev/null 2>&1; then
+    prefer_v6=true
+  fi
+
+  # Portal detection needs both routes even when IPv4 carries the probes.
+  if [[ $verbose == "true" || $prefer_v6 == "true" ]]; then
+    v6_route=$(ip -6 -j route get "$v6_probe" 2>/dev/null)
+    v6_iface=$(jq -r '.[0].dev // ""' <<<"$v6_route" 2>/dev/null)
+    if [[ $verbose == "true" ]]; then
+      print_portal_iface "$iface" "$v6_iface"
+    fi
+    if [[ $prefer_v6 == "true" && -n $v6_iface ]]; then
+      route_json=$v6_route
+      iface=$v6_iface
+      internet_probe=$v6_probe
+    fi
+  fi
+}
+
+print_status() {
+  local device=$iface nm state ssid signal freq
 
   if [[ -z $device ]]; then
     printf 'disconnected\t\t\t\n'
@@ -104,18 +130,19 @@ print_portal_iface() {
 }
 
 print_verbose() {
-  local route_json iface gw src prefix link v6_iface
+  local gw src prefix link
 
-  route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
-  iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
-  v6_iface=$(ip -6 -j route get 2606:4700:4700::1111 2>/dev/null | jq -r '.[0].dev // ""' 2>/dev/null)
-  print_portal_iface "$iface" "$v6_iface"
   [[ -n $iface ]] || return 0
+  gw=$(jq -r '.[0].gateway // .[0].via.host // ""' <<<"$route_json" 2>/dev/null)
+  src=$(jq -r '.[0].prefsrc // .[0].src // ""' <<<"$route_json" 2>/dev/null)
+  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r --arg src "$src" '
+    first(.[0].addr_info[]? | select(.local == $src) | .prefixlen) // ""
+  ' 2>/dev/null)
 
-  gw=$(jq -r '.[0].gateway // ""' <<<"$route_json" 2>/dev/null)
-  src=$(jq -r '.[0].prefsrc // ""' <<<"$route_json" 2>/dev/null)
-
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' 2>/dev/null | head -n 1)
+  # Copying a link-local gateway needs the same interface scope as ping.
+  if [[ ${gw,,} == fe[89ab]?:* && $gw != *%* ]]; then
+    gw+="%$iface"
+  fi
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"
@@ -150,6 +177,8 @@ print_verbose() {
 
   print_ping_samples "$gw"
 }
+
+select_route
 
 if [[ $verbose == "true" ]]; then
   print_verbose

@@ -73,14 +73,28 @@ mkdir -p "$status_stage/bin"
 cat >"$status_stage/bin/ip" <<'SH'
 #!/bin/bash
 if [[ $1 == "-6" ]]; then
+  [[ $* == "-6 -j route get 2606:4700:4700::1111" ]] || exit 2
+  [[ -z ${TEST_CALLS:-} ]] || echo ipv6 >>"$TEST_CALLS"
   printf '%s\n' "${TEST_IP6_ROUTE:-}"
+elif [[ $2 == "addr" ]]; then
+  echo '[{"addr_info":[{"family":"inet","local":"10.0.0.2","prefixlen":8},{"family":"inet","local":"192.168.77.10","prefixlen":24},
+    {"family":"inet","local":"192.0.0.5","prefixlen":32},{"family":"inet","local":"192.0.0.8","prefixlen":32},
+    {"family":"inet6","local":"2001:db8:1::2","prefixlen":48},{"family":"inet6","local":"2001:db8::2","prefixlen":64}]}]'
 else
+  [[ $* == "-j route get 1.1.1.1" ]] || exit 2
   printf '%s\n' "${TEST_IP_ROUTE:-}"
 fi
 SH
 cat >"$status_stage/bin/ping" <<'SH'
 #!/bin/bash
-exit 1
+[[ -n ${TEST_CALLS:-} ]] || exit 1
+echo "$*" >>"$TEST_CALLS"
+[[ -z ${DROP_PINGS:-} ]] || exit 1
+case "${!#}" in
+  fe80::1%test0|fe80::1%clat0|192.168.77.1) echo 'time=2.50 ms' ;;
+  2606:4700:4700::1111|1.1.1.1) echo 'time=7.25 ms' ;;
+  *) exit 1 ;;
+esac
 SH
 cat >"$status_stage/bin/nmcli" <<'SH'
 #!/bin/bash
@@ -96,6 +110,7 @@ out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='[{"dev":"eth1","gateway":"192.168.77.1","prefsrc":"192.168.77.10"}]' \
   TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\neth1:ethernet:connected:portal:none' \
   "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'prefix\t24' <<<"$out" || fail "prefix belongs to the selected source address" "$out"
 grep -qx $'portal_iface\teth1' <<<"$out" || fail "omarchy-network-status emits portal_iface when the default-route link reports portal" "$out"
 pass "omarchy-network-status emits portal_iface when the default-route link reports portal"
 
@@ -136,3 +151,64 @@ out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-network-status" --verbose)
 ! grep -q '^portal_iface' <<<"$out" || fail "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states" "$out"
 pass "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states"
+
+# Exercise the same routes in the compact status and panel details.
+export PATH="$status_stage/bin:$ROOT/bin:$PATH" TEST_CALLS="$status_stage/calls"
+v4='[{"dev":"test0","prefsrc":"192.168.77.10","gateway":"192.168.77.1"}]'
+v6='[{"dev":"test0","prefsrc":"2001:db8::2","gateway":"fe80::1"}]'
+clat='[{"dev":"clat0","prefsrc":"192.0.0.5","via":{"family":"inet6","host":"fe80::1"}}]'
+
+check_route() {
+  local name=$1 dev=$2 ip=$3 prefix=$4 gateway=$5 probe=$6 status details field
+  : >"$TEST_CALLS"
+  status=$(omarchy-network-status)
+  [[ $status == $'ethernet\t'"$dev"$'\t\t' ]] || fail "$name status" "$status"
+  if [[ $dev == "test0" && $probe == "1.1.1.1" && -s $TEST_CALLS ]]; then
+    fail "$name queried IPv6 for ordinary IPv4 status"
+  fi
+  details=$(omarchy-network-status --verbose)
+  for field in "iface $dev" "ip $ip" "prefix $prefix" "gateway $gateway" "router_ping_ms 2.50" "internet_ping_ms 7.25"; do
+    grep -Fxq "${field/ /$'\t'}" <<<"$details" || fail "$name $field" "$details"
+  done
+  grep -Fxq -- "-n -c 1 -W 1 $probe" "$TEST_CALLS" || fail "$name internet probe"
+  grep -Fxq -- "-n -c 1 -W 1 $gateway" "$TEST_CALLS" || fail "$name router probe"
+  if [[ $probe == *:* ]]; then
+    ! grep -Fq ' 1.1.1.1' "$TEST_CALLS" || fail "$name sent an IPv4 probe"
+  fi
+  pass "$name selects the routed address, prefix, gateway and latency probes"
+}
+
+TEST_IP_ROUTE=$v4 check_route ipv4 test0 192.168.77.10 24 192.168.77.1 1.1.1.1
+export TEST_IP6_ROUTE=$v6
+TEST_IP_ROUTE=$v4 check_route dual-stack test0 192.168.77.10 24 192.168.77.1 1.1.1.1
+TEST_IP_ROUTE='[{"dev":"test0","prefsrc":"192.0.0.8","gateway":"192.168.77.1"}]' \
+  check_route outside-clat test0 192.0.0.8 32 192.168.77.1 1.1.1.1
+TEST_IP_ROUTE=$clat TEST_IP6_ROUTE='' check_route clat-only clat0 192.0.0.5 32 fe80::1%clat0 1.1.1.1
+
+check_ipv6() {
+  check_route "$1" test0 2001:db8::2 64 fe80::1%test0 2606:4700:4700::1111
+}
+
+check_ipv6 ipv6
+TEST_IP_ROUTE='[]' check_ipv6 empty-v4
+TEST_IP_ROUTE=$clat check_ipv6 clat
+TEST_IP_ROUTE='[{"dev":"clat0","prefsrc":"192.0.0.7"}]' check_ipv6 clat-address
+TEST_IP_ROUTE="${clat/192.0.0.5/192.0.2.2}" check_ipv6 via-ipv6
+TEST_IP6_ROUTE="${v6/prefsrc/src}" check_ipv6 ipv6-src
+TEST_IP6_ROUTE="${v6/fe80::1/fe80::1%test0}" check_ipv6 ipv6-scoped
+
+out=$(TEST_IP6_ROUTE='[{"dev":"test0","prefsrc":"2001:db8::2"}]' omarchy-network-status --verbose)
+grep -qx $'ip\t2001:db8::2' <<<"$out" && grep -qx $'gateway\t' <<<"$out" || fail "IPv6 on-link address" "$out"
+! grep -q '^router_ping_ms' <<<"$out" || fail "an on-link route must not invent a router ping"
+pass "an IPv6 on-link route needs no gateway"
+
+out=$(DROP_PINGS=1 omarchy-network-status --verbose)
+for sample in router_ping_ms internet_ping_ms; do
+  grep -qx "$sample"$'\t' <<<"$out" || fail "missing empty $sample" "$out"
+done
+pass "unanswered IPv6 probes remain failed samples"
+
+unset TEST_IP6_ROUTE
+[[ $(omarchy-network-status) == $'disconnected\t\t\t' ]] || fail "no route in either family means disconnected"
+[[ -z $(omarchy-network-status --verbose) ]] || fail "an offline link has no route details"
+pass "a missing route in both families remains disconnected"
