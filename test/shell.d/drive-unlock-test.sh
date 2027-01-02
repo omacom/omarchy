@@ -97,6 +97,10 @@ else
 printf 'Monitoring signals\n'
 printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
 while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
+printf "InterfacesRemoved (objectpath '/org/freedesktop/UDisks2/block_devices/sdy', ['org.freedesktop.UDisks2.Block'])\n"
+printf "InterfacesRemoved (objectpath '/org/freedesktop/UDisks2/block_devices/sdz_31', ['org.freedesktop.UDisks2.Block', 'org.freedesktop.UDisks2.Encrypted'])\n"
+printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
+printf "InterfacesRemoved (objectpath '%s', ['org.freedesktop.UDisks2.Encrypted'])\n" "$TEST_OBJECT"
 STUB
 
   cat >"$fake_bin/busctl" <<'STUB'
@@ -107,7 +111,8 @@ case $5 in
   HintAuto)
     [[ $3 == /org/freedesktop/UDisks2/block_devices/backing ]] || exit 1
     printf 'b true\nb false\n' ;;
-  MountPoints) printf 'aay 0\n' ;;
+  MountPoints) [[ ! -e $TEST_LOG.mounted ]] && printf 'aay 0\n' ;;
+  CleartextDevice) printf 'o "/"\n' ;;
 esac
 STUB
 
@@ -123,11 +128,22 @@ STUB
   chmod +x "$fake_bin/gdbus" "$fake_bin/busctl"
 
   : >"$test_tmp/calls.log"
-  TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" PATH="$fake_bin:$PATH" \
+  HOME="$test_tmp/home" TEST_UUID=abc-123 PATH="$fake_bin:$ROOT/bin:$PATH" \
+    TEST_LOG="$test_tmp/calls.log" TEST_OBJECT="/org/freedesktop/UDisks2/block_devices/${test_device##*/}" \
     timeout 8 bash "$ROOT/bin/omarchy-drive-automount" &&
     (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+
+  mapfile -t prompts < <(grep '^omarchy-shell ' "$test_tmp/calls.log")
+  [[ ${prompts[0]:-} == "omarchy-shell -q omarchy.polkit forgetDrive /dev/sdz1" ]] ||
+    fail "only an unplugged encrypted drive is no longer asked for" "$(cat "$test_tmp/calls.log")"
+  pass "only an unplugged encrypted drive is no longer asked for"
+
+  [[ ${prompts[1]:-} == "omarchy-shell -q omarchy.polkit unlockDrive $test_device "* &&
+    ${prompts[2]:-} == "omarchy-shell -q omarchy.polkit forgetDrive $test_device" ]] && (( ${#prompts[@]} == 3 )) ||
+    fail "an unlock request cannot arrive after its drive was forgotten" "$(cat "$test_tmp/calls.log")"
+  pass "an unlock request cannot arrive after its drive was forgotten"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---
