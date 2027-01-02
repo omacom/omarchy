@@ -133,7 +133,13 @@ Panel {
   // Last keyboard navigation time; whole-panel reveals follow the keyboard
   // only, so hover-driven cursor moves never scroll under the pointer.
   property real lastKeyboardNavMs: 0
-  onOptionsSsidChanged: optionsFocusIndex = -1
+  // Expansion animations run ~180ms; height-change reveals only apply
+  // inside this window, so later scan-driven growth never scrolls the card.
+  property real expansionRevealUntilMs: 0
+  onOptionsSsidChanged: {
+    optionsFocusIndex = -1
+    if (optionsSsid !== "") expansionRevealUntilMs = Date.now() + 300
+  }
   property bool scanning: false
   // Off while the scan started by opening the panel lands, so the list opens
   // sorted by signal, then on until it closes, so later scans don't move rows.
@@ -475,6 +481,7 @@ Panel {
   // The KeyboardPanel's focusTarget covers initial popup-open; this handles
   // the inline-editor case where focus was handed off to a child.
   onPasswordSsidChanged: {
+    if (passwordSsid !== "") expansionRevealUntilMs = Date.now() + 300
     if (passwordSsid === "" && opened) {
       passwordText = ""
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
@@ -2010,7 +2017,8 @@ Panel {
       Connections {
         target: column
         function onImplicitHeightChanged() {
-          if (root.optionsSsid !== "" || root.passwordSsid !== "") keyCatcher.revealExpandedRow()
+          if ((root.optionsSsid !== "" || root.passwordSsid !== "")
+            && Date.now() < root.expansionRevealUntilMs) keyCatcher.revealExpandedRow()
         }
       }
 
