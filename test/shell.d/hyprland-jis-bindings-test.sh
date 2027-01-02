@@ -110,7 +110,35 @@ assert_fires "the JIS + key zooms the Obsidian Flatpak in with Ctrl + ^" \
 # Fcitx never toggles on it (configure --defaults removes it from its keys), so
 # a terminal can always return to direct input first.
 prefix="CTRL + SPACE"
-direct=$'non_consuming\nexec timeout 0.3 fcitx5-remote --check -c'
+mkdir -p "$test_dir/bin"
+cat >"$test_dir/bin/fcitx5-remote" <<'SH'
+#!/bin/bash
+printf 'started\n' >"$TEST_FCITX_RESULT"
+sleep 1
+printf 'finished\n' >>"$TEST_FCITX_RESULT"
+SH
+chmod +x "$test_dir/bin/fcitx5-remote"
+
+# Exercise the real shell helper with the signal mask it inherits in Hyprland.
+PATH="$test_dir/bin:$PATH" TEST_FCITX_RESULT="$test_dir/fcitx-result" \
+  env --block-signal=TERM lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+require("default.hypr.helpers")
+
+local binds = {}
+o.bind = function(keys, description, dispatcher) binds[keys] = dispatcher end
+hl = { get_active_window = function() return { tags = { "terminal" } } end }
+
+require("default.hypr.bindings.input-method")
+binds["CTRL + SPACE"]()
+LUA
+[[ -f $test_dir/fcitx-result && $(<"$test_dir/fcitx-result") == "started" ]] ||
+  fail "the terminal prefix times out a slow Fcitx with SIGTERM blocked" "expected the client to start without finishing"
+pass "the terminal prefix times out a slow Fcitx with SIGTERM blocked"
+
+# Hyprland masks SIGTERM in io.popen() children, so a bare `timeout` waits
+# forever on a hung fcitx5-remote; the bind needs an unmaskable signal.
+direct=$'non_consuming\nexec timeout -s KILL 0.3 fcitx5-remote --check -c'
 assert_fires "the terminal prefix switches to direct input" "$direct" "$prefix" "com.mitchellh.ghostty" "terminal*"
 assert_fires "the prefix leaves input alone outside terminals" "non_consuming" "$prefix" "chromium" "browser"
 for layout in us kr; do
