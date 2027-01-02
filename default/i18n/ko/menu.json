@@ -1751,5 +1751,11 @@
   },
   "appearance.voice-effect.omi": {
     "label": "Omi"
+  },
+  "setup.users": {
+    "label": "사용자"
+  },
+  "setup.users.add": {
+    "label": "추가"
   }
 }

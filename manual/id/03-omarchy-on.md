@@ -1,6 +1,6 @@
 # Perangkat Keras yang Didukung & Mesin Virtual
 
-Di PC dengan prosesor Intel atau AMD, Anda menginstal Omarchy dengan ISO x86 seperti yang dijelaskan di [Menginstal Omarchy](02-getting-started.md). Bab ini mencakup semua hal lainnya: mesin ARM dan Mac yang didukung Omarchy, cara mencobanya di mesin virtual, dan proyek komunitas yang membawanya melangkah lebih jauh.
+Di PC dengan prosesor Intel atau AMD, Anda menginstal Omarchy dengan ISO x86 seperti dijelaskan di [Menginstal Omarchy](02-getting-started.md). Bab ini mencakup semua hal lainnya: mesin ARM dan Mac yang didukung Omarchy, dan cara mencobanya di mesin virtual.
 
 ## Mesin yang didukung
 
@@ -15,19 +15,19 @@ Di PC dengan prosesor Intel atau AMD, Anda menginstal Omarchy dengan ISO x86 sep
 
 ### Laptop NVIDIA RTX Spark
 
-ASUS ProArt P14 dan Dell XPS 16 Creator Edition didukung sepenuhnya. Instal dengan ISO ARM, seperti di [Menginstal Omarchy](02-getting-started.md).
+ASUS ProArt P14 dan Dell XPS 16 Creator Edition didukung sepenuhnya. Instal dengan ISO ARM, seperti di [Menginstal Omarchy](02-getting-started.md). Kami juga sedang berupaya agar mesin RTX Spark dari MSI, Lenovo, dan HP segera tersertifikasi.
 
 Perbarui firmware laptop terlebih dahulu: pada firmware prarilis, GPU NVIDIA tidak bisa menyala, dan desktop digambar oleh prosesor sebagai gantinya.
 
 ### NVIDIA DGX Spark
 
-DGX Spark menjalankan desktop Omarchy secara penuh, jadi mesin ini bisa menjadi komputer harian Anda sekaligus perangkat untuk [model lokal](32-ai.md#local-models). Instal dengan ISO ARM. Penangguhan dan hibernasi dinonaktifkan pada mesin ini, lihat [daya, tidur, dan hibernasi](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+DGX Spark menjalankan desktop Omarchy secara penuh, jadi mesin ini bisa menjadi komputer harian Anda sekaligus perangkat untuk [model lokal](32-ai.md#local-models). Instal dengan ISO ARM. Suspend dan hibernasi dimatikan di mesin ini, lihat [daya, tidur, dan hibernasi](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
 ### Laptop Snapdragon
 
-Instal dengan ISO Snapdragon. Omarchy menginstal firmware suara, baterai, dan grafis untuk model Anda, jadi sistem ini tetap bekerja bahkan pada mesin yang tidak pernah menjalankan Windows.
+Instal dengan ISO Snapdragon. Omarchy menginstal firmware suara, baterai, dan grafis untuk model Anda, jadi tetap bekerja bahkan pada mesin yang tidak pernah terinstal Windows.
 
-Pilihan flagship-nya adalah **ASUS Zenbook A14** dan **Zenbook A16**, dengan **Lenovo Yoga Slim 7x** tepat di belakangnya. Semua model yang terverifikasi:
+Pilihan unggulannya adalah **ASUS Zenbook A14** dan **Zenbook A16**, serta **Lenovo Yoga Slim 7x**. Semua model yang terverifikasi:
 
 | Generasi | Model |
 | --- | --- |
@@ -47,24 +47,14 @@ Mesin virtual (VM) memungkinkan Anda mencoba Omarchy di dalam sistem operasi yan
 
 | Di mana | Cara |
 | --- | --- |
-| Mac Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) menjalankan Omarchy di mesin virtual pada Mac Apple Silicon mana pun dengan macOS 15 atau yang lebih baru, tanpa perlu mempartisi atau menginstal apa pun di samping macOS |
+| Mac Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) menjalankan Omarchy di mesin virtual pada Mac Apple Silicon mana pun dengan macOS 15 atau yang lebih baru, tanpa perlu mempartisi atau menginstal apa pun berdampingan dengan macOS |
 | VirtualBox | [Anda juga bisa menjalankan Omarchy di dalamnya](https://github.com/omacom/omarchy/discussions/176), tetapi performanya mungkin tidak akan bagus |
 | VMware Workstation di Windows 11 | [Omarchy juga sudah pernah dipasang di dalamnya](https://github.com/omacom/omarchy/discussions/572) |
 
-Anda juga bisa mencoba Omarchy di PC sungguhan tanpa menginstalnya: tekan `Space` pada layar sambutan installer, seperti yang dijelaskan di [Menginstal Omarchy](02-getting-started.md).
+Sudah menggunakan Omarchy? Omamox menjalankan lebih banyak mesin Omarchy di dalamnya, yang praktis untuk mencoba sesuatu atau memberikan komputer sendiri kepada sebuah agent. Instal dengan `omarchy pkg add omamox`, lalu jalankan `omarchy vm open`.
 
-## Proyek komunitas
+Anda juga bisa mencoba Omarchy di PC sungguhan tanpa menginstalnya: tekan `Space` di layar sambutan installer, seperti dijelaskan di [Menginstal Omarchy](02-getting-started.md).
 
-Proyek-proyek ini dibuat oleh anggota komunitas, bukan oleh Omarchy sendiri.
+## Sesuatu yang lain!
 
-### Steam Deck
-
-Steam Deck berjalan di Arch, yang berarti Anda bisa menjalankan Omarchy di Steam Deck Anda. Altynbek Orumbayev memiliki [skrip pemasangan lengkap dan penjelasan tentang cara melakukannya](https://github.com/aorumbayev/deckarchy). Keren sekali, bukan!
-
-### NixOS
-
-Omarchy pada dasarnya adalah Arch + Hyprland, tetapi Henry Sipp telah [memindahkan inti pengaturannya ke NixOS](https://github.com/henrysipp/omarchy-nix). Jadi jika Anda sudah ter-nix-pilled, inilah titik awal yang bagus. Proyek ini mungkin tetap mengikuti perubahan terbaru Omarchy, mungkin juga tidak, tetapi tetap cukup keren!
-
-## Hal lain!
-
-Jika Anda mencoba menjalankan Omarchy pada konfigurasi yang tidak dibahas di sini, bergabunglah dengan kanal #omarchy-on-other di [Discord komunitas](https://discord.gg/tXFUdasqhY).
+Jika Anda mencoba menjalankan Omarchy pada konfigurasi yang tidak tercakup di sini, bergabunglah ke kanal #omarchy-on-other di [Discord komunitas](https://discord.gg/tXFUdasqhY).
