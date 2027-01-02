@@ -61,9 +61,9 @@ function parsePlatformAudio(text) {
 // in the graph (for "replaced").
 function platformHidesNode(name, hints, nodeNames) {
   var value = String(name || "")
-  // Omarchy installs both ends of the MacBookAir9,1 filter itself. Its passive
-  // capture stream stays present even when no app is recording.
-  if (value === "effect_input.apple_t2_mic_boost" || value === "effect_output.apple_t2_mic_boost") return true
+  // The microphone boost's passive input stays present even when no app is
+  // recording. Its output is internal to the same filter.
+  if (value === "omarchy_mic_boost_input" || value === "omarchy_mic_boost") return true
   if (value === "" || !hints) return false
   var hidden = hints.hidden || []
   for (var i = 0; i < hidden.length; i++)

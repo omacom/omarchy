@@ -63,7 +63,7 @@ context.modules = [
         outputs = [ "lim:out" ]
       }
       capture.props = {
-        node.name           = "effect_input.apple_t2_mic_boost"
+        node.name           = "omarchy_mic_boost_input"
         node.description    = "Apple Internal Microphone (T2 Boost Input)"
         audio.channels      = 1
         audio.position      = [ MONO ]
@@ -74,7 +74,7 @@ context.modules = [
         state.restore-props = false
       }
       playback.props = {
-        node.name           = "effect_output.apple_t2_mic_boost"
+        node.name           = "omarchy_mic_boost"
         node.description    = "Apple Internal Microphone (T2 Boosted)"
         media.class         = "Audio/Source"
         audio.channels      = 1
