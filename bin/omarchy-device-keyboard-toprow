@@ -46,10 +46,10 @@ param() {
 
 # Without an argument, print what the top row sends by default: the chosen
 # setting once there is one, otherwise what the loaded driver booted with.
-# Prints unsupported where Linux can't set it: Apple Silicon, or a keyboard
-# that keeps Fn-lock in its own firmware.
+# Prints unsupported where Linux can't set it: a keyboard that keeps Fn-lock in
+# its own firmware.
 if [[ -z $state ]]; then
-  if omarchy-hw-aarch64-apple || [[ ! -d $sys_module/hid_asus && ! -d $sys_module/asus_wmi && ! -d $sys_module/hid_apple ]]; then
+  if [[ ! -d $sys_module/hid_asus && ! -d $sys_module/asus_wmi && ! -d $sys_module/hid_apple ]]; then
     echo unsupported
   elif grep -qx 'options hid_asus fnlock_default=1' "$conf" 2>/dev/null; then
     echo fnkeys
@@ -66,9 +66,13 @@ if [[ -z $state ]]; then
   exit 0
 fi
 
-if omarchy-hw-aarch64-apple; then
-  echo "On Apple Silicon the omarchy-mac package sets the keyboard's mode." >&2
-  exit 1
+# The Limine marker can precede activation. Until then the Mac still loads
+# hid_apple from GRUB's initramfs, which omarchy-boot-rebuild leaves alone.
+if (( rebuild )) && omarchy-hw-aarch64-apple; then
+  if ! omarchy-mac-limine-active || [[ $(omarchy-boot-backend --managed) != "limine" ]]; then
+    echo "Changing the top row on Apple Silicon requires an active Limine installation." >&2
+    exit 1
+  fi
 fi
 
 if [[ $state == "fnkeys" ]]; then
@@ -90,7 +94,8 @@ legacy_apple="options hid_apple fnmode=2"
 legacy_asus="# ASUS ProArt P14: the top row sends media keys by default; Fn+Esc switches to F1-F12.
 options hid_asus fnlock_default=0"
 legacy=()
-if [[ -f $modprobe_dir/hid_apple.conf && ! -L $modprobe_dir/hid_apple.conf && $(<"$modprobe_dir/hid_apple.conf") == "$legacy_apple" ]]; then
+# On Apple Silicon, omarchy-mac documents this exact line as an owner's setting.
+if [[ -f $modprobe_dir/hid_apple.conf && ! -L $modprobe_dir/hid_apple.conf && $(<"$modprobe_dir/hid_apple.conf") == "$legacy_apple" ]] && ! omarchy-hw-aarch64-apple; then
   legacy+=("$modprobe_dir/hid_apple.conf")
 fi
 if [[ -f $modprobe_dir/hid_asus.conf && ! -L $modprobe_dir/hid_asus.conf && $(<"$modprobe_dir/hid_asus.conf") == "$legacy_asus" ]]; then
