@@ -848,7 +848,11 @@ const shellServer = http.createServer(async (req, res) => {
     if (!VALID_AGENT_IDS.has(agent)) return sendJson(res, 200, { agent, models: [], defaultModel: '' });
     const models = await fetchModelsForAgent(agent, changed => broadcast({ type: 'models:changed', agent: changed }));
     const defaultModel = readDefaultModelForAgent(agent, models);
-    return sendJson(res, 200, { agent, models: models.map(({ id, label }) => ({ id, label })), defaultModel });
+    const choices = models.map(({ id, label, variants }) => ({
+      id: variants?.has(defaultModel) ? defaultModel : id,
+      label,
+    }));
+    return sendJson(res, 200, { agent, models: choices, defaultModel });
   }
 
   if (req.method === 'POST' && url.pathname === '/api/vibe') {

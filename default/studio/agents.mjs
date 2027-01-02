@@ -247,8 +247,8 @@ export function fetchModelsForAgent(agent, onChange) {
       return await new Promise(resolve => {
         execFile('agy', ['models'], { timeout: 8000 }, (err, stdout) => {
           if (err || !stdout) return resolve([]);
-          // Group thinking-level variants ("Model (Low|Medium|High|XHigh|Max)") into
-          // one clean model entry, keeping each model's default (first non-low) variant.
+          // Keep one row per model, but retain every ID so a configured variant
+          // can take precedence over the first non-low variant.
           const EFFORT_RE = /\s*\((Low|Medium|High|XHigh|Max)\)\s*$/i;
           const byBase = new Map();
           for (const line of stdout.split('\n')) {
@@ -259,12 +259,12 @@ export function fetchModelsForAgent(agent, onChange) {
             if (!MODEL_RE.test(id)) continue;
             const effort = (rawLabel.match(EFFORT_RE)?.[1] || '').toLowerCase();
             const label = rawLabel.replace(EFFORT_RE, '').trim();
-            const existing = byBase.get(label);
-            if (!existing || (existing.effort === 'low' && effort !== 'low')) {
-              byBase.set(label, { id, label, effort });
-            }
+            const model = byBase.get(label) || { id, label, variants: new Map() };
+            if (model.variants.get(model.id) === 'low' && effort !== 'low') model.id = id;
+            model.variants.set(id, effort);
+            byBase.set(label, model);
           }
-          resolve([...byBase.values()].map(({ id, label }) => ({ id, label })));
+          resolve([...byBase.values()]);
         });
       });
     }
@@ -337,8 +337,7 @@ export function fetchModelsForAgent(agent, onChange) {
 export function readDefaultModelForAgent(agent, models) {
   const matchOrFirst = want => {
     if (want) {
-      const exact = models.find(m => m.id === want);
-      if (exact) return exact.id;
+      if (models.some(m => m.id === want || m.variants?.has(want))) return want;
       const lower = want.toLowerCase();
       const loose = models.find(m => m.id.toLowerCase().includes(lower) || lower.includes(m.id.toLowerCase()));
       if (loose) return loose.id;

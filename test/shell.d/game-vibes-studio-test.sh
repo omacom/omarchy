@@ -696,7 +696,11 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'view_file', duration_seconds: 0.2, tool_info: { name: 'view_file', parameters: { Path: 'index.html' } } } },
     { event: 'step_update', step_update: { conversation_id: 'agy-1', step_index: 3, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Tuned camera.' } },
     { event: 'result', result: { conversation_id: 'agy-1', status: 'SUCCESS', response: 'Tuned camera.' } },
-  ]);
+  ], `if [[ $1 == "models" ]]; then
+  printf '%s\\n' 'calm  Calm' 'quick  Storm (Low)' 'slow  Storm (High)'
+  exit 0
+fi
+`);
   writeMockJsonl('codex', [
     { type: 'thread.started', thread_id: 'cx-1' },
     { type: 'item.updated', item: { id: 'r1', type: 'reasoning', text: '**Tuning gravity**' } },
@@ -773,6 +777,14 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     assert.equal(joinText(claudeEvs, 'agent:delta'), 'Boosted speed.', 'claude text must stream once without assistant-message duplication');
     assert.ok(claudeEvs.some(e => e.type === 'agent:activity' && e.id === 'tu1' && e.label === 'Editing index.html' && e.state === 'done'));
 
+    const agyModels = async () => JSON.parse((await req(u5.port, 'GET', '/api/models?agent=agy', h5)).body);
+    assert.equal((await agyModels()).models.find(m => m.label === 'Storm').id, 'slow');
+    const agyDir = path.join(tmpHome, '.gemini/antigravity-cli');
+    fs.mkdirSync(agyDir, { recursive: true });
+    fs.writeFileSync(path.join(agyDir, 'settings.json'), JSON.stringify({ model: 'quick' }));
+    const agy = await agyModels();
+    assert.equal(agy.defaultModel, 'quick', 'grouping thinking levels must preserve the configured model ID');
+    assert.deepEqual(agy.models.filter(m => m.label === 'Storm').map(m => m.id), ['quick']);
     const agyEvs = await collectTurn('agy');
     assert.equal(joinText(agyEvs, 'agent:thinking'), 'Inspecting layout');
     assert.equal(joinText(agyEvs, 'agent:delta'), 'Tuned camera.');
