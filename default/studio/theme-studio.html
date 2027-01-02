@@ -15,6 +15,7 @@
   --dim: color-mix(in srgb, var(--foreground) 75%, var(--background));
 }
 #topbar::after, #splitter::before { animation: none; }
+#studio-main[inert] :is(#sidebar, #theme-stage section, #problems) { opacity: 0.55; }
 .new-card { animation: none; border-color: var(--border-hi); }
 .new-card h2 { color: var(--ink); background: none; filter: none; letter-spacing: 0.06em; }
 .idea-chip:nth-child(n), .quick-prompt:nth-child(n) { --k: var(--accent); }
@@ -326,6 +327,7 @@
   const ORDER = FAMILIES.flatMap(([, keys]) => keys);
   let shownMode = '';           // light or dark, of a theme with both
   let shownWallpaper = null;    // the exact file and collection, or the first wallpaper
+  let applying = '';
   let problems = [];
   let checkTimer = null;
 
@@ -678,8 +680,9 @@
     $('theme-select').innerHTML = (theme ? '' : '<option value="__new__">New theme</option>')
       + THEMES.map(item => `<option value="${esc(item.name)}">${esc(item.title)}</option>`).join('');
     $('theme-select').value = theme ? activeItem : '__new__';
-    $('btn-apply').disabled = !theme || running || applied;
-    $('btn-apply').textContent = theme && applied ? '✓ Applied' : 'Apply theme';
+    $('studio-main').inert = applying === activeItem;
+    $('btn-apply').disabled = !theme || running || applied || Boolean(applying);
+    $('btn-apply').textContent = applying === activeItem ? 'Applying…' : theme && applied ? '✓ Applied' : 'Apply theme';
     $('new-stage').classList.toggle('hidden', Boolean(theme));
     $('new-card').classList.toggle('hidden', running);
     $('new-wait').classList.toggle('hidden', !running);
@@ -742,9 +745,14 @@
 
   async function applyTheme() {
     if ($('btn-apply').disabled) return;
-    $('btn-apply').disabled = true;
-    $('btn-apply').textContent = 'Applying…';
-    await change('apply');
+    applying = activeItem;
+    update();
+    try {
+      await change('apply');
+    } finally {
+      applying = '';
+      update();
+    }
   }
   const toggleFullscreen = () => api('POST', '/api/fullscreen', {}).catch(() => {});
   const quit = () => api('POST', '/api/quit', {}).catch(() => window.close());

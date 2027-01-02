@@ -235,6 +235,7 @@ function snapshot(slug, change) {
 }
 
 function undo(slug) {
+  if (slug === applying) return false;
   const theme = isContainedDir(THEMES_DIR, slug);
   const dir = theme && undoStacks.get(slug)?.at(-1);
   if (!dir) return false;
@@ -465,6 +466,8 @@ function barText(slug, mode, name, picked) {
   });
 }
 
+let applying = '';  // One desktop, even when editing several themes.
+
 async function applyTheme(slug, mode) {
   // omarchy theme set succeeds without the shell, leaving the old bar and wallpaper up.
   await new Promise((resolve, reject) => {
@@ -536,9 +539,15 @@ async function themeRoute(req, res, url) {
     if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug, mode) });
     if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, mode, body.name, Boolean(body.picked)) });
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
+    if (applying && (slug === applying || action === 'apply')) throw new Error('Wait for the theme to finish applying');
     let name;
     if (action === 'apply') {
-      await applyTheme(slug, mode);
+      applying = slug;
+      try {
+        await applyTheme(slug, mode);
+      } finally {
+        applying = '';
+      }
     } else if (action === 'set') {
       const [section, ...keys] = String(body.key).split('.');
       if (!keys.length || ![section, ...keys].every(key => KEY_RE.test(key))) throw new Error('Invalid setting');
@@ -592,6 +601,7 @@ await startStudio({
   slugRe: THEME_RE,
   list: listThemes,
   prepareTurn(slug) {
+    if (slug === applying) return { error: 'Wait for the theme to finish applying' };
     const dir = isContainedDir(THEMES_DIR, slug);
     if (!dir) return { error: `No theme called ${slug}` };
     snapshot(slug);
