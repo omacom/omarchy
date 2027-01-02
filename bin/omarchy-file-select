@@ -98,9 +98,12 @@ def main():
 
     # Filters name file formats, which a directory chooser has no use for.
     if args.extensions and not args.directory:
-        # Glob matching in the chooser is case-sensitive, so cover both cases.
+        # Glob matching in the chooser is case-sensitive, so match each letter independently.
         exts = [ext.lstrip(".").lower() for ext in args.extensions.split()]
-        patterns = [(0, "*." + ext) for ext in exts] + [(0, "*." + ext.upper()) for ext in exts]
+        patterns = []
+        for ext in exts:
+            glob = "".join(f"[{c}{c.upper()}]" if c.islower() else c for c in ext)
+            patterns.append((0, "*." + glob))
         label = " ".join("*." + ext for ext in exts)
         filters = GLib.Variant("a(sa(us))", [(label, patterns)])
         options["filters"] = filters
