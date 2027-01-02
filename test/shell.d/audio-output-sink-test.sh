@@ -170,6 +170,17 @@ pass "a parked speaker tuning has no volume target"
 [[ $(resolve virtual_sink) == "virtual_sink" ]] || fail "a direct output without a stream resolves to itself"
 pass "a direct output without a stream resolves to itself"
 
+# A directly selected Bluetooth output keeps its own volume: bluez_output.*
+# matches the physical-output shortcut before any stream search, so the volume
+# keys never dead-end on it.
+reset_scenario
+printf '301\t%s\tPipeWire\ts16le 2ch 48000Hz\tRUNNING\n' "$headphones" >>"$test_home/data/sinks"
+printf '%s\n' "$headphones" >"$test_home/data/default-sink"
+[[ $(resolve) == "$headphones" ]] || fail "a directly selected Bluetooth output resolves to itself"
+pass "a directly selected Bluetooth output resolves to itself"
+[[ $(resolve "$headphones") == "$headphones" ]] || fail "an explicit Bluetooth output resolves to itself"
+pass "an explicit Bluetooth output resolves to itself"
+
 printf 'Sink Input #42\n  Sink: 4294967295\n  node.name = "sgv2.voicing.j713.out"\n' >"$test_home/data/sink-inputs"
 [[ $(resolve sgv2.voicing.j713) == "sgv2.voicing.j713" ]] || fail "a speaker output with an internal target stays adjustable"
 pass "a speaker output with an internal target stays adjustable"
