@@ -12,19 +12,22 @@ The last card, _More themes_, opens the themes made by the community on [themes.
 
 ### Desktop widgets
 
-By default, each theme decides which widgets appear on your desktop. Open _Appearance > Widgets > Choose_ to preview a clock, the date, both together, what's playing, or a picture over your wallpaper. Use the arrow keys to browse, `Enter` to choose, or `Escape` to leave things as they are.
+Open _Appearance > Widgets_ and pick _Clock_, _Date_, _Now Playing_ or _Picture_. You can have all four on your desktop at once. A check mark shows which ones are on.
 
-Your choice replaces all of the theme's desktop widgets and stays with you when you switch themes. If you choose _Now Playing_, you'll see the title and artist during playback and no widgets while paused. _Choose Picture_ asks for a file, so keep it where you picked it.
+_Choose_ previews sizes over your wallpaper. Use the arrow keys to browse, `Enter` to choose or `Escape` to cancel. For a picture, _Choose_ opens the file picker. Keep the file where you picked it. _Now Playing_ shows the title and artist while music plays.
 
-_Appearance > Widgets > Position_ sets where your choice appears on every screen. Pick a corner, an edge, or the center, even before choosing a widget. _Hide_ keeps all desktop widgets hidden across themes. _Theme Default_ clears your choice and brings back the current theme's widgets in their original positions.
+_Position_ lets you try a corner, an edge or the center while you see the other widgets in place. _Hide_ takes just that widget off the desktop. _Show_ puts it back with the same settings.
+
+Themes with their own widgets remember your changes separately. For example, moving the date in Ristretto changes it only in Ristretto. Themes without their own widgets share your personal layout.
 
 You can also use the terminal.
 
 ```bash
-omarchy widgets set clock-date
-omarchy widgets position bottom-left
+omarchy widgets choose clock
+omarchy widgets set date 36
+omarchy widgets position date bottom-left
 omarchy widgets set picture ~/Pictures/badge.png
-omarchy widgets set theme
+omarchy widgets hide clock
 ```
 
 ### Mouse cursors

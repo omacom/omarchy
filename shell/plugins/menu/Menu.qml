@@ -351,6 +351,7 @@ Item {
     root.providerQueue = []
     root.items = mergedMenu.items
     root.itemOrder = mergedMenu.itemOrder
+    root.mergeWidgetRows()
     root.rowsLoaded = true
     if (!skipGuards && root.defaultMenuSettled && root.userMenuSettled) root.evaluateGuards()
     if (root.opened) {
@@ -435,6 +436,33 @@ Item {
 
   function slugify(value) {
     return MenuModel.slugify(value)
+  }
+
+  // Populate the nested menus up front so direct routes work too. Read the
+  // layout the shell already has, without waiting for the next guard batch.
+  readonly property var widgetMenu: ({
+    widgets: Util.widgetList(shell?.shellConfig?.desktop?.widgets),
+    labels: {
+      clock: Commons.I18n.t("desktopWidgets.clock"), date: Commons.I18n.t("desktopWidgets.date"),
+      playing: Commons.I18n.t("desktopWidgets.playing"), picture: Commons.I18n.t("desktopWidgets.picture"),
+      choose: Commons.I18n.t("menu.widgetChoose"), position: Commons.I18n.t("menu.widgetPosition"),
+      hide: Commons.I18n.t("menu.widgetHide"), show: Commons.I18n.t("menu.widgetShow")
+    }
+  })
+  onWidgetMenuChanged: if (root.rowsLoaded) {
+    root.mergeWidgetRows()
+    if (root.opened && !root.dmenuActive) root.rebuildDisplay()
+  }
+
+  function mergeWidgetRows() {
+    for (var id of root.itemOrder) {
+      if (root.items[id]?.provider !== "desktop-widgets") continue
+      var rows = MenuModel.desktopWidgetRows(id, widgetMenu.widgets, widgetMenu.labels)
+      var merged = MenuModel.swapProviderRows(root.items, root.itemOrder, id, rows)
+      root.providersLoaded[id] = true
+      root.items = merged.items
+      root.itemOrder = merged.itemOrder
+    }
   }
 
   // The apps provider is QML-native: rows come from the shared AppLibrary

@@ -152,23 +152,18 @@ env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" OMARCHY_PATH="$ROOT" PATH="$ROOT/
 [[ $(<"$state/theme-layout-edits.json") == '{"mine":{"lock":{"blur":false}},"other":{"lock":{"layout":"corner"}}}' ]] || fail "only the layout picked over this theme's lock screen is dropped" "$(<"$state/theme-layout-edits.json")"
 pass "only the layout picked over this theme's lock screen is dropped"
 
-# A pick must never replace a user's hand-placed widgets, even with no
-# theme loaded and no shell to separate the two.
+# The menu must edit one entry in place, even in a hand-written layout.
 run_desktop_widgets() {
   env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$HOME" PATH="$ROOT/bin:$PATH" omarchy-widgets "$@"
 }
 config="$HOME/.config/omarchy/shell.json"
-own='[{"id":"clock","size":123,"position":"left"}]'
+own='[{"id":"clock","size":123,"position":"left","font":"Stripes.ttf"},{"id":"picture","image":"art/moth.svg"},{"id":"extra"}]'
 printf '{"desktop":{"widgets":%s}}\n' "$own" >"$config"
-run_desktop_widgets position bottom-right
-run_desktop_widgets set clock-date
-run_desktop_widgets set off
-[[ $(run_desktop_widgets current) == "off" ]] || fail "hide takes precedence over hand-placed widgets"
-run_desktop_widgets set theme
-[[ $(run_desktop_widgets current) == "theme" ]] || fail "the theme takes over again"
-jq -e --argjson own "$own" '.desktop.widgets == $own' "$config" >/dev/null || fail "theme restores the original widget list"
-run_desktop_widgets set date
-[[ $(run_desktop_widgets position) == "bottom-right" ]] || fail "a new choice remembers the position"
+run_desktop_widgets set date 32
+run_desktop_widgets position date bottom-right
+run_desktop_widgets hide clock
+[[ $(run_desktop_widgets list) == $'date\npicture' ]] || fail "hiding the clock leaves the date and picture visible"
+run_desktop_widgets set clock
 if run_desktop_widgets set picture "$HOME/missing.png" 2>/dev/null; then fail "an unreadable picture is refused"; fi
-[[ $(run_desktop_widgets current) == "date" ]] || fail "a failed picture choice leaves the desktop alone"
-pass "choosing, hiding and restoring desktop widgets preserves existing placements"
+jq -e --argjson own "$own" '.desktop.widgets | .[:-1] == $own and .[-1].position == "bottom-right" and .[-1].size == 32' "$config" >/dev/null || fail "a widget keeps its settings and its neighbors"
+pass "desktop widgets are placed and hidden independently"

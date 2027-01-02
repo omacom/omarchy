@@ -108,7 +108,7 @@ const ctx = { Qt: { color: (hex) => {
   const [a, r, g, b] = hex.slice(1).padStart(8, 'f').match(/../g).map((channel) => parseInt(channel, 16) / 255)
   return { a, r, g, b }
 } } }
-for (const name of ['clamp', 'luminance', 'standout', 'desktopWidgets', 'placed', 'widgetList', 'isPlainObject'])
+for (const name of ['clamp', 'luminance', 'standout', 'desktopWidgets', 'widgetList', 'isPlainObject'])
   vm.runInNewContext(utilQml.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n  \\}`))[0], ctx)
 
 // Dark in the middle left, light elsewhere, and the outer columns cut off on a square screen.
@@ -121,19 +121,11 @@ assert.equal(pick(5, ['#000000']), '#000000')
 assert.equal(pick(5, ['#00ffffff', '#ffff00']), '#ffff00')
 assert.equal(ctx.standout(['#000000', '#ffffff'], null, { x: 5, y: 10, width: 30, height: 20 }, square), '#000000')
 
-// Offsets run in the other direction at the bottom. Keep the date below
-// the clock there as well as at the top and in the middle.
-ctx.Style = { effectiveSpacingScale: 1 }
-ctx.Qt.point = (x, y) => ({ x, y })
-const area = { width: 1280, height: 720 }
-const desktop = { widgets: [{ id: 'picture', image: 'art/mark.svg' }] }
-for (const widgetPosition of ['top-right', 'center', 'bottom-left']) {
-  const [clock, date] = ctx.desktopWidgets({ ...desktop, widgetSet: 'clock-date', widgetPosition }, {})
-  const time = ctx.placed(clock, 280, 112, area)
-  const day = ctx.placed(date, 160, 30, area)
-  assert.ok(time.y >= 0 && time.y + 112 <= day.y && day.y + 30 <= area.height, widgetPosition)
-}
-assert.equal(ctx.desktopWidgets({ ...desktop, widgetSet: 'off' }, {}).length, 0)
-assert.equal(ctx.desktopWidgets(desktop, {})[0].image, 'art/mark.svg')
+const pieces = [{ id: 'date', color: 'auto' }, { id: 'clock', hidden: true }, { id: 'picture', image: 'art/mark.svg' }]
+const shown = ctx.desktopWidgets(pieces, { foreground: '#fff', background: '#000' })
+assert.equal(shown.length, 2)
+assert.deepEqual([...shown[0].color], ['#fff', '#000'])
+assert.equal(shown[1], pieces[2])
+assert.equal(pieces[0].color, 'auto', 'a palette change can recolor a personal widget')
 JS
-pass "widgets follow the chosen placement and take the color that stands out from the wallpaper"
+pass "visible widgets take the color that stands out from the wallpaper"

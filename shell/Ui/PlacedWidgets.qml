@@ -35,8 +35,8 @@ Repeater {
     required property var modelData
     readonly property string at: String(modelData.position || "center")
     readonly property real size: Style.space(modelData.size || (modelData.id === "clock" ? 96 : modelData.id === "picture" ? 200 : 24))
-    readonly property real room: modelData.maxWidth
-      ? Math.min(Style.space(modelData.maxWidth), Math.max(1, parent.width - 2 * Style.space(modelData.offset?.[0] || 0))) : Infinity
+    readonly property real room: modelData.maxWidth || modelData.file
+      ? Math.min(Style.space(modelData.maxWidth || 360), Math.max(1, parent.width - 2 * Style.space(modelData.offset?.[0] || 0))) : Infinity
     readonly property point place: Util.placed(modelData, width, height, parent)
 
     x: place.x
@@ -47,7 +47,8 @@ Repeater {
     FontLoader { id: face; source: Style.themeFontUrl(Commons.Color.shellValues["fonts.folder"], piece.modelData.font || "") }
     FontMetrics {
       id: metrics
-      font.family: Style.font.family
+      font.family: label.font.family
+      font.styleName: label.font.styleName
       font.pixelSize: piece.size
     }
 

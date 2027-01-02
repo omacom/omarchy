@@ -43,14 +43,31 @@ Item {
   // behind it.
   property string themeRows: ""
   property bool themeMode: false
-  property bool widgetMode: false
-  readonly property bool previewingWidgets: opened && widgetMode
+  property var widgetPicker: null
+  readonly property bool previewingWidgets: opened && !!widgetPicker
+  property int widgetFrames: 0
+  readonly property bool showingWidgets: previewingWidgets && layoutSettled && panel.contentRevealed
+  readonly property var widgetPreviewScreen: widgetFrames >= 2 ? panel.screen : null
+  onShowingWidgetsChanged: if (!showingWidgets) widgetFrames = 0
+  // Match the desktop's cached image, including its version. Every card
+  // needs the same wallpaper, even when rapidly switching positions.
+  readonly property var widgetBackground: widgetPicker && previewHold.held ? shell?.firstPartyServiceFor("omarchy.background") : null
+  readonly property string widgetWallpaper: widgetBackground?.currentBackground ?? ""
+  readonly property var widgetStill: widgetBackground?.stillCacheEntry(panel.screen, widgetWallpaper, widgetBackground.nativeSizes[widgetWallpaper]?.signature)
   readonly property var widgetLabels: ({
-    "clock-date": Commons.I18n.t("imagePicker.widgetClockDate"),
-    clock: Commons.I18n.t("imagePicker.widgetClock"),
-    date: Commons.I18n.t("imagePicker.widgetDate"),
-    playing: Commons.I18n.t("imagePicker.widgetPlaying"),
-    picture: Commons.I18n.t("imagePicker.widgetPicture")
+    clock: Commons.I18n.t("desktopWidgets.clock"),
+    date: Commons.I18n.t("desktopWidgets.date"),
+    playing: Commons.I18n.t("desktopWidgets.playing"),
+    picture: Commons.I18n.t("desktopWidgets.picture"),
+    "top-left": Commons.I18n.t("imagePicker.topLeft"),
+    top: Commons.I18n.t("imagePicker.top"),
+    "top-right": Commons.I18n.t("imagePicker.topRight"),
+    left: Commons.I18n.t("imagePicker.left"),
+    center: Commons.I18n.t("imagePicker.center"),
+    right: Commons.I18n.t("imagePicker.right"),
+    "bottom-left": Commons.I18n.t("imagePicker.bottomLeft"),
+    bottom: Commons.I18n.t("imagePicker.bottom"),
+    "bottom-right": Commons.I18n.t("imagePicker.bottomRight")
   })
   // A caller's generic picker over theme previews, opened with --theme-delete.
   property bool themeDeleteMode: false
@@ -170,7 +187,11 @@ Item {
     var path = currentPath()
     if (!path) return filterText ? Commons.I18n.t("common.noMatches") : ""
 
-    if (widgetMode) return widgetLabels[path] || ""
+    if (widgetPicker) {
+      var name = widgetLabels[widgetPicker.id]
+      if (widgetPicker.action === "position") return Commons.I18n.t("imagePicker.widgetPosition").arg(name).arg(widgetLabels[path])
+      return Commons.I18n.t("imagePicker.widgetSize").arg(name).arg(Commons.I18n.formatNumber(Number(path)))
+    }
     return ImagePickerModel.isMore(path) ? Commons.I18n.t("imagePicker.moreThemes") : labelForPath(path)
   }
 
@@ -275,9 +296,12 @@ Item {
       return
     }
 
-    if (widgetMode) {
-      root.opened = false
-      if (path) Util.execArgv(["omarchy-widgets", "set", path])
+    if (widgetPicker) {
+      // Keep the preview up until the new layout is in place.
+      if (!path || applyProc.running) return
+      applySerial = requestSerial
+      applyProc.command = ["omarchy-widgets", widgetPicker.action, widgetPicker.id, path]
+      applyProc.running = true
       return
     }
 
@@ -366,7 +390,7 @@ Item {
     }
   }
 
-  function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable, nextWidgetMode) {
+  function openSelector(nextImageDirs, nextImageRows, nextSelectedImage, nextSelectionFile, nextDoneFile, nextShowLabels, nextFilterable, nextWidgetPicker) {
     deleteConfirmOpen = false
     pendingDeleteTheme = ""
     deleteSelectionPath = ""
@@ -376,7 +400,7 @@ Item {
 
     requestSerial += 1
     themeMode = false
-    widgetMode = nextWidgetMode === true
+    widgetPicker = nextWidgetPicker || null
     themeDeleteMode = false
     themeOpenPending = false
     backgroundMode = false
@@ -825,7 +849,9 @@ Item {
       return
     }
     if (args.source === "widgets") {
-      openSelector("", Object.keys(widgetLabels).join("\n"), shell?.shellConfig?.desktop?.widgetSet || "", "", "", true, false, true)
+      var picker = args.picker
+      if (Array.isArray(picker?.choices) && picker.choices.length)
+        openSelector("", picker.choices.map(choice => choice.key).join("\n"), String(picker.selected), "", "", true, false, picker)
       return
     }
     var dirs = String(args.imageDirs || imageDirs)
@@ -856,7 +882,7 @@ Item {
     if (opened || requestActive) return
 
     requestSerial += 1
-    widgetMode = false
+    widgetPicker = null
     imageRows = nextImageRows
     selectedImage = nextSelectedImage
     showLabels = nextShowLabels === true || nextShowLabels === "true"
@@ -893,6 +919,16 @@ Item {
     shown: root.opened
     shownKeyboardFocus: root.imagesLoaded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-image-selector"
+
+    // Wait for the preview before hiding the widgets behind it. The
+    // first swap can still be a transparent frame already in flight.
+    Connections {
+      target: root.showingWidgets && root.widgetFrames < 2 ? card.Window.window : null
+      function onFrameSwapped() {
+        root.widgetFrames++
+        card.Window.window.update()
+      }
+    }
 
     MouseArea {
       anchors.fill: parent
@@ -1004,9 +1040,8 @@ Item {
               readonly property string filePath: imageData ? imageData.filePath : ""
               readonly property string fileName: imageData ? imageData.fileName : ""
               readonly property string thumbnailPath: {
-                if (!root.widgetMode) return imageData ? imageData.thumbnailPath : ""
-                var path = root.shell?.firstPartyServiceFor("omarchy.background")?.currentBackground || ""
-                return Util.isVideoPath(path) ? "" : path
+                if (!root.widgetPicker) return imageData ? imageData.thumbnailPath : ""
+                return Util.isVideoPath(root.widgetWallpaper) ? "" : root.widgetWallpaper
               }
 
               // The themes in a group, side by side on its card.
@@ -1078,12 +1113,13 @@ Item {
                   // every preview visited in a large collection.
                   // Queue the selected preview first; neighbors must not delay
                   // the image the user opened the picker to see.
-                  source: previewHold.held && (item.selected || root.neighborImagesEnabled) && item.thumbnailPath ? Util.fileUrl(item.thumbnailPath) : ""
-                  sourceSize.width: Math.ceil(root.expandedWidth * Screen.devicePixelRatio)
-                  sourceSize.height: Math.ceil(root.expandedHeight * Screen.devicePixelRatio)
+                  source: previewHold.held && (item.selected || root.neighborImagesEnabled) && item.thumbnailPath
+                    ? Util.fileUrl(item.thumbnailPath) + (root.widgetStill?.version ? "?v=" + root.widgetStill.version : "") : ""
+                  sourceSize.width: root.widgetStill?.width ?? Math.ceil(root.expandedWidth * Screen.devicePixelRatio)
+                  sourceSize.height: root.widgetStill?.height ?? Math.ceil(root.expandedHeight * Screen.devicePixelRatio)
                   fillMode: Image.PreserveAspectCrop
                   asynchronous: true
-                  cache: root.widgetMode
+                  cache: !!root.widgetPicker
                   smooth: true
                   opacity: status === Image.Ready ? 1 : 0
                   onStatusChanged: if (item.selected && (status === Image.Ready || status === Image.Error)) root.neighborImagesEnabled = true
@@ -1160,10 +1196,11 @@ Item {
                   id: widgetPreview
                   property alias card: item
                   anchors.fill: parent
-                  active: root.widgetMode
+                  active: !!root.widgetPicker
                   sourceComponent: WidgetPreview {
                     shell: root.shell
-                    choice: widgetPreview.card.filePath
+                    widget: root.widgetPicker?.choices[widgetPreview.card.imageIndex]?.widget ?? null
+                    positioning: root.widgetPicker?.action === "position"
                     selected: widgetPreview.card.selected
                   }
                 }

@@ -342,7 +342,7 @@ Item {
   // must not inherit the contrast chosen for the old one.
   readonly property var shades: shadesKey === shadesProc.key ? shadesProc.sample : null
   readonly property string shadesKey: {
-    var desktop = Util.desktopWidgets(shell?.shellConfig?.desktop, Commons.Color)
+    var desktop = Util.desktopWidgets(shell?.shellConfig?.desktop?.widgets, Commons.Color)
     var lock = Util.widgetList(shell?.shellConfig?.lock?.widgets)
     var wanted = shell?.imagePickerItem?.()?.previewingWidgets || desktop.concat(lock).some(widget => Array.isArray(widget.color))
     var signature = nativeSizes[currentBackground]?.signature

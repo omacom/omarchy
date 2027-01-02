@@ -140,6 +140,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   the launcher. App rows are searchable by their desktop Keywords but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
+- `desktop-widgets` builds the Clock, Date, Now Playing and Picture submenus from the shell's current `desktop.widgets`. Their check marks and actions follow the active layout. The provider fills them when the menu loads so direct routes such as `appearance.widgets.clock` work before the menu has opened.
 - `fonts`, `power-profiles`, `kernels`, `languages`, `screensavers`, and `users` are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only

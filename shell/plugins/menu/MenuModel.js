@@ -199,6 +199,34 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
   return { items: nextItems, itemOrder: nextOrder.concat(trailing) }
 }
 
+// The four built-ins can be present together. Only offer Show for a widget
+// that already has a place, and never use a custom widget id in a command.
+function desktopWidgetRows(menuId, widgets, labels) {
+  var icons = { clock: "󰥔", date: "󰃭", playing: "󰝚", picture: "󰋩" }
+  var rows = []
+  Object.keys(icons).forEach(function(kind) {
+    var widget = widgets.find(function(entry) { return entry.id === kind })
+    var shown = widget && !widget.hidden
+    var id = menuId + "." + kind
+    rows.push(normalizeItem(id, {
+      icon: icons[kind], label: labels[kind] + (shown ? " ✓" : ""), title: labels[kind], localSearch: true
+    }))
+    function action(name, icon, command) {
+      rows.push(normalizeItem(id + "." + name, {
+        icon: icon, label: labels[name], localSearch: true, action: "omarchy-widgets " + command + " " + kind
+      }))
+    }
+    action("choose", icons[kind], "choose")
+    if (shown) {
+      action("position", "󰆾", "position")
+      action("hide", "󰅖", "hide")
+    } else if (widget) {
+      action("show", "󰈈", "set")
+    }
+  })
+  return rows
+}
+
 function item(items, id) {
   return items && items[id] ? items[id] : null
 }
@@ -638,9 +666,7 @@ var GUARD_READERS = [
   "omarchy-theme-bg-loops",
   "omarchy-toggle-nightlight --status",
   "omarchy-voice voice --current",
-  "omarchy-voice effect --current",
-  "omarchy-widgets current",
-  "omarchy-widgets position"
+  "omarchy-voice effect --current"
 ]
 
 // Package and command presence account for most of what the guards ask, and
@@ -926,6 +952,7 @@ if (typeof module !== "undefined") {
     mergeMenuSources: mergeMenuSources,
     mergeAppRows: mergeAppRows,
     swapProviderRows: swapProviderRows,
+    desktopWidgetRows: desktopWidgetRows,
     item: item,
     resolveRoute: resolveRoute,
     slugify: slugify,

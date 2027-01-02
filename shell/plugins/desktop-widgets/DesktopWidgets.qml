@@ -14,7 +14,7 @@ Item {
   property var shell: null
   property var manifest: null
 
-  readonly property var widgets: Util.desktopWidgets(shell?.shellConfig?.desktop, Commons.Color)
+  readonly property var widgets: Util.desktopWidgets(shell?.shellConfig?.desktop?.widgets, Commons.Color)
   readonly property alias now: clock.date
   readonly property var media: widgets.some(function(widget) { return widget.id === "playing" }) ? shell.firstPartyServiceFor("omarchy.media") : null
 
@@ -24,10 +24,10 @@ Item {
     model: root.widgets.length > 0 ? Quickshell.screens : []
 
     PanelWindow {
+      id: panel
       required property var modelData
 
       screen: modelData
-      visible: !root.shell?.imagePickerItem?.()?.previewingWidgets
       color: "transparent"
       exclusionMode: ExclusionMode.Normal
       exclusiveZone: 0
@@ -37,11 +37,17 @@ Item {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {}
 
-      PlacedWidgets {
-        model: root.widgets
-        now: clock.date
-        shades: root.shell?.serviceFor("omarchy.background")?.shades ?? null
-        playing: root.media?.activePlayer?.isPlaying ? [root.media.title, root.media.artist].filter(Boolean).join("\n") : ""
+      // Keep the surface mapped while its contents are in the preview.
+      Item {
+        anchors.fill: parent
+        visible: root.shell?.imagePickerItem?.()?.widgetPreviewScreen !== panel.screen
+
+        PlacedWidgets {
+          model: root.widgets
+          now: clock.date
+          shades: root.shell?.serviceFor("omarchy.background")?.shades ?? null
+          playing: root.media?.activePlayer?.isPlaying ? [root.media.title, root.media.artist].filter(Boolean).join("\n") : ""
+        }
       }
     }
   }
