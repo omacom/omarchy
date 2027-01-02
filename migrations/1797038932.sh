@@ -11,21 +11,45 @@ case "$current" in
 esac
 if [[ -n $current ]]; then
   state_home="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
-  if [[ -f "$state_home/current/theme/light.mode" ]]; then
+  colors_file="$state_home/current/theme/colors.toml"
+  # Resolve light/dark the same way default/hypr/envs.lua does so GTK and
+  # Hyprland pick the same Capitaine variant: an explicit mode/theme_type, then
+  # a legacy light.mode marker, then the background luminance. Keys are tried in
+  # priority order, matching how envs.lua reads them.
+  mode=""
+  if [[ -r $colors_file ]]; then
+    for key in mode theme_type; do
+      mode=$(sed -n "s/^${key}[[:space:]]*=[[:space:]]*[\"']\([^\"']*\)[\"'].*/\1/p" "$colors_file" | head -n1)
+      if [[ -n $mode ]]; then
+        break
+      fi
+    done
+  fi
+  if [[ $mode != "light" && $mode != "dark" ]]; then
+    if [[ -f $state_home/current/theme/light.mode ]]; then
+      mode="light"
+    else
+      background=""
+      if [[ -r $colors_file ]]; then
+        for key in background bg color0; do
+          background=$(sed -n "s/^${key}[[:space:]]*=[[:space:]]*[\"']\(\#[0-9A-Fa-f]\{6\}\)[\"'].*/\1/p" "$colors_file" | head -n1)
+          if [[ -n $background ]]; then
+            break
+          fi
+        done
+      fi
+      mode="dark"
+      if [[ $background =~ ^#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})$ ]]; then
+        if (( 16#${BASH_REMATCH[1]} + 16#${BASH_REMATCH[2]} + 16#${BASH_REMATCH[3]} > 382 )); then
+          mode="light"
+        fi
+      fi
+    fi
+  fi
+  if [[ $mode == "light" ]]; then
     cursor_theme="capitaine-cursors"
   else
-    # Fall back to colors.toml mode, since Omarchy 4 stores the active theme
-    # under ~/.local/state and first-party light themes declare mode=light.
-    colors_file="$state_home/current/theme/colors.toml"
-    mode=""
-    if [[ -r $colors_file ]]; then
-      mode=$(sed -n 's/^mode[[:space:]]*=[[:space:]]*["''']\([^"''']*\)["'''].*/\1/p' "$colors_file" | head -n1)
-    fi
-    if [[ $mode == "light" ]]; then
-      cursor_theme="capitaine-cursors"
-    else
-      cursor_theme="capitaine-cursors-light"
-    fi
+    cursor_theme="capitaine-cursors-light"
   fi
   gsettings set org.gnome.desktop.interface cursor-theme "$cursor_theme" 2>/dev/null || true
 fi
