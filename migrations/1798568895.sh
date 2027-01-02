@@ -11,10 +11,9 @@ from pathlib import Path
 import sys
 import tempfile
 
-config = Path(sys.argv[1])
-path = config.resolve()
+path = Path(sys.argv[1]).resolve()
 # A read-only dotfiles target is managed outside Omarchy. Retrying it would block later migrations.
-if path != config and not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)):
+if not (os.access(path, os.W_OK) and os.access(path.parent, os.W_OK)):
   sys.exit(0)
 
 text = path.read_text(encoding="utf-8")
