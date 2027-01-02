@@ -155,3 +155,5 @@ o.bind("SUPER + CTRL + ALT + Z", "Reset zoom", function()
 end)
 
 o.bind("SUPER + CTRL + L", "Lock system", "omarchy-system-lock")
+-- KEY_SCREENLOCK (evdev 152) collides with XF86Screensaver in case-insensitive keysym lookup.
+o.bind("code:160", "Lock system", "omarchy-system-lock")
