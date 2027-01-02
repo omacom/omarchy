@@ -29,7 +29,7 @@ Every animation needs a reason: it shows where something came from or went, it c
 
 Build on these rather than writing a new open/close animation:
 
-- `shell/Ui/KeyboardPanel.qml` - panels grow from 0.97 out of the point on their bar-facing edge nearest the icon they hang from (`growOrigin`), and fade. Switching between two panels in the same bar section morphs one card from the old place and size to the new (`morphFromLastCard`, `bar.popoutCardFor()`); across sections the old card fades and the new one grows in fresh. Content that arrives after opening, like a Wi-Fi scan, grows the card through `drawnHeight` and the card crops the new rows meanwhile.
+- `shell/Ui/KeyboardPanel.qml` - panels share one overlay surface per output (`PanelSurface`) and grow from 0.97 out of the point on their bar-facing edge nearest the icon they hang from (`growOrigin`), and fade, driven on the render thread via Animators. Switching between two panels in the same bar section morphs one card from the old place and size to the new (`morphFromCard`, `bar.popoutCardFor()`, `PanelSurface/MorphCard.qml` + `panel-morph.frag.qsb` driven by a `UniformAnimator`); across sections the old card fades and the new one grows in fresh. Content that arrives after opening, like a Wi-Fi scan, grows the card through `drawnHeight` and the card crops the new rows meanwhile.
 - `shell/Ui/PopupCard.qml` - the same grow and fade for tray and media popups.
 - `shell/Ui/Button.qml` - a button held down scales to 0.97. The `MouseArea` takes `1 / root.scale`, so only the drawing shrinks and a press near the edge still clicks.
 - `shell/plugins/notifications/Service.qml` - one scene clock for the whole deck. A change snapshots where every card is now and retargets from there, so a move interrupted by another never jumps. A Behavior per card would restart from scratch on every retarget.
@@ -39,5 +39,5 @@ Build on these rather than writing a new open/close animation:
 - Never scale from 0. Start at 0.95–0.97 with opacity 0.
 - Scaling an item scales its `MouseArea` too; undo it on the hit area, as `Button` does.
 - Animating height while content lays out to that height reflows every frame. Size the content to its final height and crop it with `clip` while the frame catches up.
-- A `Behavior` that must not run for one particular change (a morph, a keyboard jump) needs its `enabled` condition true before the value changes. A flag set in `onOpenChanged` can be too late, because bindings may update first; use a binding that is already true, like `KeyboardPanel.takingOver`.
+- A `Behavior` that must not run for one particular change (a morph, a keyboard jump) needs its `enabled` condition true before the value changes. A flag set in `onOpenChanged` can be too late, because bindings may update first; use a binding that is already true, like `Bar.consoleFading`.
 - A whole-shell flag that zeroes `Style.duration()` cuts short unrelated animations already running. Keep instant paths local, like `closeToasts(..., instant)`.

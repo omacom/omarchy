@@ -69,7 +69,7 @@ hyprctl eval "hl.monitor({ output = \"$virtual_monitor\", mode = \"1920x1080@60\
 hyprctl dispatch "hl.dsp.focus({ monitor = \"$primary\" })" >/dev/null
 
 omarchy-shell shell summon omarchy.monitor >/dev/null
-wait_until "display panel opens" 15 layer_present "omarchy-keyboard-panel"
+wait_until "display panel opens" 15 panel_drawn omarchy.monitor
 sleep 1
 
 # j stops at the last row, the layout map, however many rows sit above it.
@@ -107,5 +107,5 @@ screenshot "success-monitor-panel-05-rotated"
 pass "r, j and Enter rotate the shown display a quarter turn"
 
 wtype -k Escape
-wait_until "Escape closes the display panel" 15 layer_absent "omarchy-keyboard-panel"
+wait_until "Escape closes the display panel" 15 panel_gone omarchy.monitor
 pass "the display panel's layout and rotation are reachable from the keyboard"

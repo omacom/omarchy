@@ -436,11 +436,16 @@ Panel {
       internetPingLatency = -1
       internetPingPacketLoss = 0
       // Quickshell's WifiDevice.scannerEnabled write is synchronous on D-Bus
-      // (~80-100ms), so wait for KeyboardPanel's close fade to finish
-      // (panel.onVisibleChanged) before releasing it; release now only if the
-      // panel is already hidden.
-      if (!panel.visible) releaseScanner()
+      // (~80-100ms), so wait until every panel on the shared surface has
+      // finished fading or morphing before releasing it.
+      if (canReleaseScanner) Qt.callLater(maybeReleaseScanner)
     }
+  }
+
+  readonly property bool canReleaseScanner: !opened && !panel.visible && panel.surfaceIdle
+  onCanReleaseScannerChanged: if (canReleaseScanner) Qt.callLater(maybeReleaseScanner)
+  function maybeReleaseScanner() {
+    if (canReleaseScanner) releaseScanner()
   }
 
   // When the passphrase prompt closes (Esc / Cancel / success) restore
@@ -1490,7 +1495,6 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened
-    onVisibleChanged: if (!visible && !root.opened) root.releaseScanner()
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)

@@ -52,18 +52,40 @@ for panel in "${panels[@]}"; do
   [[ -n $ready ]] || { sed -n '1,120p' "$SCRATCH_LOG" >&2; fail "panel $panel IPC handler becomes available"; }
 done
 
+# Panels share one surface per output that stays mapped between opens, so
+# the shell reports which panel is drawn and the compositor confirms the
+# surface is mapped. Require a live process and valid probe JSON so a crash
+# or failed probe never passes as "closed".
+wait_panel() { # panel-id open|closed
+  local id="$1" want="$2" probe state
+  for _ in {1..300}; do
+    kill -0 "$SCRATCH_PID" 2>/dev/null || return 1
+    if probe=$(scratch_ipc panels probe 2>/dev/null) && jq -e '.drawn | type == "array"' <<<"$probe" >/dev/null 2>&1; then
+      if jq -e --arg id "$id" '.drawn | index($id) != null' <<<"$probe" >/dev/null 2>&1; then
+        state=open
+        [[ $(scratch_layer_state omarchy-keyboard-panel) == "mapped" ]] || state=mapping
+      else
+        state=closed
+      fi
+      [[ $state == "$want" ]] && return 0
+    fi
+    sleep 0.01
+  done
+  return 1
+}
+
 open_ms() { # panel-id -> ms on stdout, fails when it never maps
   local id="$1" start end
   start=$EPOCHREALTIME
   scratch_ipc_quiet "$id" open >/dev/null 2>&1 || true
-  wait_scratch_layer omarchy-keyboard-panel mapped || return 1
+  wait_panel "$id" open || return 1
   end=$EPOCHREALTIME
   echo $(( (${end/[.,]/} - ${start/[.,]/}) / 1000 ))
 }
 
 close_panel() {
   scratch_ipc_quiet "$1" close >/dev/null 2>&1 || true
-  wait_scratch_layer omarchy-keyboard-panel absent || return 1
+  wait_panel "$1" closed || return 1
 }
 
 for panel in "${panels[@]}"; do

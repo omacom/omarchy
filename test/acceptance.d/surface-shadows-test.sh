@@ -34,7 +34,7 @@ write_shadows() {
 
 write_shadows 0
 omarchy-shell shell summon omarchy.audio '{}' >/dev/null
-wait_until "shadow baseline panel opens" 10 layer_present omarchy-keyboard-panel
+wait_until "shadow baseline panel opens" 10 panel_drawn omarchy.audio
 # A mapped layer can still be at zero opacity during its 140 ms fade-in.
 sleep 0.3
 screenshot success-shadow-disabled
@@ -74,7 +74,7 @@ done
 
 write_shadows 0
 omarchy-shell shell summon omarchy.audio '{}' >/dev/null
-wait_until "shadow disable keeps panel usable" 10 layer_present omarchy-keyboard-panel
+wait_until "shadow disable keeps panel usable" 10 panel_drawn omarchy.audio
 sleep 0.3
 screenshot success-shadow-live-disabled
 pass "surface shadows enabled and disabled live; review captured edges and transparency"

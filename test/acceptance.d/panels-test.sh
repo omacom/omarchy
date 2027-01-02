@@ -40,24 +40,24 @@ open_and_capture_panel() {
   local name="$1" plugin="$2"
 
   omarchy-shell shell summon "$plugin" >/dev/null
-  wait_until "$name panel opens" 15 layer_present "omarchy-keyboard-panel"
+  wait_until "$name panel opens" 15 panel_drawn "$plugin"
   sleep 1
   screenshot "success-panel-$name"
 
   omarchy-shell shell hide "$plugin" >/dev/null
-  wait_until "$name panel closes" 15 layer_absent "omarchy-keyboard-panel"
+  wait_until "$name panel closes" 15 panel_gone "$plugin"
 }
 
 # Give weather deterministic coordinates so this test exercises the real
 # Open-Meteo forecast instead of IP geolocation through wttr.in.
 omarchy-weather-location --set "San Francisco" "37.7749,-122.4194"
 omarchy-shell shell summon omarchy.weather >/dev/null
-wait_until "weather panel opens" 15 layer_present "omarchy-keyboard-panel"
+wait_until "weather panel opens" 15 panel_drawn omarchy.weather
 wait_until "weather location is visible" 30 screen_contains "SAN FRANCISCO"
 wait_until "weather details are visible" 30 screen_contains "WIND"
 screenshot "success-panel-weather"
 omarchy-shell shell hide omarchy.weather >/dev/null
-wait_until "weather panel closes" 15 layer_absent "omarchy-keyboard-panel"
+wait_until "weather panel closes" 15 panel_gone omarchy.weather
 
 status=0
 panels='bluetooth|omarchy.bluetooth
@@ -69,7 +69,7 @@ while IFS='|' read -r name plugin; do
   if ! (trap - EXIT; open_and_capture_panel "$name" "$plugin"); then
     status=1
     hide_panels
-    wait_until "$name failed panel is dismissed" 15 layer_absent "omarchy-keyboard-panel"
+    wait_until "$name failed panel is dismissed" 15 panel_gone "$plugin"
   fi
 done <<<"$panels"
 
@@ -80,7 +80,7 @@ if upower -e | grep '/battery_' >/dev/null; then
   if ! (trap - EXIT; open_and_capture_panel "power" "omarchy.power"); then
     status=1
     hide_panels
-    wait_until "power failed panel is dismissed" 15 layer_absent "omarchy-keyboard-panel"
+    wait_until "power failed panel is dismissed" 15 panel_gone "omarchy.power"
   fi
 else
   pass "power panel is hidden without battery hardware"
@@ -93,27 +93,35 @@ wait_until "panel keyboard navigation starts on bluetooth" 15 screen_contains "B
 screenshot "success-panel-navigation-01-bluetooth"
 wtype -k Tab
 sleep 2
-wait_until "Tab keeps a shell panel open" 15 layer_present "omarchy-keyboard-panel"
+wait_until "Tab keeps a shell panel open" 15 any_panel_drawn
 screenshot "success-panel-navigation-02-next"
 hide_panels
-wait_until "keyboard-navigated panel closes" 15 layer_absent "omarchy-keyboard-panel"
+wait_until "keyboard-navigated panel closes" 15 no_panel_drawn
 
 # Reopening during the fade keeps the layer surface mapped. Verify the focus
 # prime reacquires compositor keyboard focus instead of relying on map-time
 # OnDemand behavior, which would leave Escape in the previously focused app.
 omarchy-shell shell summon omarchy.bluetooth >/dev/null
-wait_until "focus-prime panel opens" 15 layer_present "omarchy-keyboard-panel"
-if (( $(hyprctl -j monitors | jq length) == 1 )); then
-  layer_absent "omarchy-keyboard-panel-dismiss" || fail "single-monitor panel has no dismissal twin"
-  pass "single-monitor panel has no dismissal twin"
-fi
+wait_until "focus-prime panel opens" 15 panel_drawn omarchy.bluetooth
+layer_absent "omarchy-keyboard-panel-dismiss" || fail "panel has no separate dismissal twin surface"
+pass "panel has no separate dismissal twin surface"
 omarchy-shell shell hide omarchy.bluetooth >/dev/null
 omarchy-shell shell summon omarchy.bluetooth >/dev/null
-wait_until "focus-prime panel reopens" 15 layer_present "omarchy-keyboard-panel"
+wait_until "focus-prime panel reopens" 15 panel_drawn omarchy.bluetooth
 sleep 1
 screenshot "success-panel-focus-prime-reopened"
 wtype -k Escape
-wait_until "Escape closes a panel reopened during fade" 15 layer_absent "omarchy-keyboard-panel"
+wait_until "Escape closes a panel reopened during fade" 15 panel_gone omarchy.bluetooth
+
+# Switching away from a panel whose input hands focus back to its card on close
+# must still leave keyboard focus on the newly opened panel.
+omarchy-shell shell summon omarchy.elsewhen >/dev/null
+wait_until "elsewhen opens before switch" 15 panel_drawn omarchy.elsewhen
+omarchy-shell shell summon omarchy.weather >/dev/null
+wait_until "weather takes over from elsewhen" 15 panel_gone omarchy.elsewhen
+wait_until "weather panel opens after switch" 15 panel_drawn omarchy.weather
+wtype -k Escape
+wait_until "Escape closes weather after switching from elsewhen" 15 no_panel_drawn
 
 trap - EXIT
 restore_weather
