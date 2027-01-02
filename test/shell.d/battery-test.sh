@@ -250,7 +250,17 @@ cat >"$tmpdir/bin/omarchy-hook" <<'SH'
 #!/bin/bash
 printf '%s\0' "$@" >"$OMARCHY_TEST_HOOK_ARGS"
 SH
-chmod +x "$tmpdir/bin/omarchy-notification-send" "$tmpdir/bin/omarchy-hook"
+# Stub the translations with test-controlled strings so the test stays green
+# when the English catalog is reworded.
+cat >"$tmpdir/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+case ${1:-} in
+  battery.lowTitle) printf '%s\n' 'Test low battery title' ;;
+  battery.lowBody) printf '%s\n' 'Test low battery body' ;;
+  *) printf '%s\n' "${1:-}" ;;
+esac
+SH
+chmod +x "$tmpdir/bin/omarchy-notification-send" "$tmpdir/bin/omarchy-hook" "$tmpdir/bin/omarchy-i18n"
 HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
 OMARCHY_TEST_NOTIFICATION_ARGS="$tmpdir/notification-args" \
 OMARCHY_TEST_HOOK_ARGS="$tmpdir/hook-args" \
@@ -268,6 +278,7 @@ done
 [[ ${notification_args[urgency_index]} == "critical" ]] || fail "low-battery warning is critical" "${notification_args[*]}"
 [[ ${notification_args[*]} == *"--transient"* ]] || fail "low-battery warning is not restored after a shell restart" "${notification_args[*]}"
 [[ ${notification_args[*]} != *"-t 30000"* ]] || fail "low-battery warning does not set a misleading transient timeout"
+[[ ${notification_args[*]} == *"Test low battery title"* ]] || fail "low-battery warning uses the translated title" "${notification_args[*]}"
 [[ ${hook_args[*]} == "battery-low 7" ]] || fail "low-battery warning still calls hooks with the percentage" "${hook_args[*]}"
 pass "low-battery command sends a critical transient warning and runs its hook"
 
@@ -275,6 +286,8 @@ cat >"$tmpdir/bin/omarchy-notification-dismiss" <<'SH'
 #!/bin/bash
 printf '%s\0' "$@" >"$OMARCHY_TEST_DISMISS_ARGS"
 SH
+# A different translation than the one sent with: dismissal must reuse the
+# title saved by the warning, not translate the key again.
 cat >"$tmpdir/bin/omarchy-i18n" <<'SH'
 #!/bin/bash
 printf '%s\n' 'Localized low battery'
@@ -286,5 +299,5 @@ PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-battery-low-dismiss"
 declare -a dismiss_args
 mapfile -d '' -t dismiss_args <"$tmpdir/dismiss-args"
-[[ ${dismiss_args[*]} == "Time to recharge!" ]] || fail "battery dismissal uses the original notification summary" "${dismiss_args[*]}"
+[[ ${dismiss_args[*]} == "Test low battery title" ]] || fail "battery dismissal uses the original notification summary" "${dismiss_args[*]}"
 pass "low-battery dismissal uses the original notification summary"
