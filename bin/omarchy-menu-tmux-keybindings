@@ -3,19 +3,25 @@
 # omarchy:summary=Display annotated Tmux keybindings using an interactive search menu.
 # omarchy:args=[--print|-p] [--config <path>]
 
+usage="Usage: omarchy-menu-tmux-keybindings [--print|-p] [--config <path>]"
 print_only=false
-config_file="${TMUX_CONF:-$HOME/.config/tmux/tmux.conf}"
+config_file=""
 
 while (($#)); do
   case "$1" in
     --print|-p)
       print_only=true
       ;;
-    --config)
-      shift
-      config_file="$1"
+    --help|-h)
+      echo "$usage"
+      exit 0
       ;;
     *)
+      [[ $1 == "--config" ]] && shift
+      if [[ -z $1 || $1 == -* || -n $config_file ]]; then
+        echo "$usage" >&2
+        exit 1
+      fi
       config_file="$1"
       ;;
   esac
@@ -23,36 +29,46 @@ while (($#)); do
   shift
 done
 
-if [[ ! -f $config_file ]]; then
-  default_config="$OMARCHY_PATH/config/tmux/tmux.conf"
-
-  if [[ -f $default_config ]]; then
-    config_file="$default_config"
-  else
-    echo "Tmux config not found: $config_file" >&2
-    exit 1
+if [[ -z $config_file ]]; then
+  config_file="${TMUX_CONF:-$HOME/.config/tmux/tmux.conf}"
+  if [[ ! -f $config_file && -f $OMARCHY_PATH/config/tmux/tmux.conf ]]; then
+    config_file="$OMARCHY_PATH/config/tmux/tmux.conf"
   fi
+fi
+
+if [[ ! -f $config_file ]]; then
+  echo "Tmux config not found: $config_file" >&2
+  exit 1
 fi
 
 output_keybindings_uncached() (
   set -o pipefail
-  socket_dir=$(mktemp -d)
+  socket_dir=$(mktemp -d) || exit 1
   socket="$socket_dir/tmux"
-  trap 'tmux -S "$socket" kill-server >/dev/null 2>&1 || true; rm -f "$socket"; rmdir "$socket_dir" 2>/dev/null || true' EXIT
+  trap 'tmux -S "$socket" kill-server >/dev/null 2>&1 || true; rm -f "$socket" "$socket_dir/keys"; rmdir "$socket_dir" 2>/dev/null || true' EXIT
+  # tmux 3.6 lacks list-keys -F and aborts a command chain on a missing table.
+  # Discover populated tables on the same server before requesting their notes.
   tmux -S "$socket" -f /dev/null start-server \; \
     unbind-key -a -T prefix \; \
     unbind-key -a -T root \; \
     unbind-key -a -T copy-mode \; \
     unbind-key -a -T copy-mode-vi \; \
     source-file "$config_file" \; \
-    show-options -g prefix \; \
-    show-options -g prefix2 \; \
-    list-keys -aN -T prefix -P "prefix" \; \
-    list-keys -aN -T root -P "root" \; \
-    list-keys -aN -T copy-mode-vi -P "copy-mode-vi" | awk '
-function key_part_text(part, is_modifier, part_count) {
-  gsub(/^\\/, "", part)
+    set-option -s exit-empty off \; \
+    list-keys >"$socket_dir/keys" || exit 1
 
+  tables=$(awk '
+      $1 == "bind-key" {
+        table = ($2 == "-T" ? $3 : $4)
+        if (table ~ /^(prefix|root|copy-mode|copy-mode-vi)$/ && !seen[table]++) print table
+      }' "$socket_dir/keys") || exit 1
+
+  options=(show-options -g prefix \; show-options -g prefix2 \; show-options -gw mode-keys)
+  for table in $tables; do
+    options+=(\; list-keys -N -T "$table" -P "$table ")
+  done
+  tmux -S "$socket" "${options[@]}" | awk '
+function key_part_text(part, is_modifier, part_count) {
   if (is_modifier && part == "C") return "CTRL"
   if (is_modifier && part == "M") return "ALT"
   if (is_modifier && part == "S") return "SHIFT"
@@ -68,56 +84,52 @@ function key_part_text(part, is_modifier, part_count) {
   return toupper(part)
 }
 
-function key_text(key, parts, count, i, part, text) {
-  gsub(/\\/, "", key)
-  count = split(key, parts, "-")
-  text = ""
-
-  for (i = 1; i <= count; i++) {
-    part = key_part_text(parts[i], i < count, count)
-    text = text (text == "" ? "" : " + ") part
+function key_text(key, text) {
+  # Only modifier prefixes use a separator. The key itself may be - or a backslash.
+  while (key ~ /^[CMS]-/) {
+    text = text key_part_text(substr(key, 1, 1), 1, 2) " + "
+    key = substr(key, 3)
   }
-
-  return text
-}
-
-function table_text(table) {
-  if (table == "copy-mode-vi") return "COPY MODE"
-  if (table == "copy-mode") return "COPY MODE"
-  if (table == "prefix") return "PREFIX"
-
-  gsub(/-/, " ", table)
-  return toupper(table)
+  return text key_part_text(key, 0, text == "" ? 1 : 2)
 }
 
 $1 == "prefix" && NF == 2 { prefix = $2; next }
 $1 == "prefix2" && NF == 2 { prefix2 = $2; next }
 
-{
-  if (!header_printed) {
-    prefix_description = key_text(prefix)
+$1 == "mode-keys" && NF == 2 && ($2 == "vi" || $2 == "emacs") { copy = ($2 == "vi" ? "copy-mode-vi" : "copy-mode"); next }
 
-    if (prefix2 != "" && prefix2 != "None") {
-      prefix_description = prefix_description " / " key_text(prefix2)
-    }
-
-    printf "%-32s → %s\n", "PREFIX", prefix_description
-    header_printed = 1
-  }
-
+$1 == "prefix" || $1 == "root" || $1 == copy {
   table = $1
   key = $2
-  note = $0
-  sub(/^[^ ]+ +[^ ]+ +/, "", note)
+  sub(/^[^ ]+ +[^ ]+ +/, "")
+  notes[table, key] = $0
+  next
+}
 
-  if (table == "root") {
-    combo = key_text(key)
-  } else {
-    combo = table_text(table) " + " key_text(key)
-  }
+# In tmux 3.6, -aN can join an unannotated key directly to its command.
+# Read commands from list-keys and overlay the notes from -N.
+FILENAME != "-" {
+  if ($1 != "bind-key") next
+  field = ($2 == "-T" ? 3 : 4)
+  table = $field
+  if (table != "prefix" && table != "root" && table != copy) next
+  key = $(field + 1)
+  sub(/\\/, "", key)
+  sub(/^bind-key +(-r +)?-T +[^ ]+ +[^ ]+ +/, "")
+  combo = key_text(key)
+  if (table == "prefix") combo = "PREFIX + " combo
+  if (table == copy) combo = "COPY MODE + " combo
+  label = ((table, key) in notes ? notes[table, key] : $0)
+  rows[table] = rows[table] sprintf("%-32s → %s\n", combo, label)
+}
 
-  printf "%-32s → %s\n", combo, note
-}'
+END {
+  if (prefix == "") exit 1
+  description = key_text(prefix)
+  if (prefix2 != "" && prefix2 != "None") description = description " / " key_text(prefix2)
+  printf "%-32s → %s\n", "PREFIX", description
+  printf "%s%s%s", rows["prefix"], rows["root"], rows[copy]
+}' - "$socket_dir/keys"
 )
 
 # Skip caching when the config dynamically sources other files, uses tmux
@@ -152,7 +164,8 @@ output_keybindings() {
   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy"
   read -r hash _ < <(
     {
-      printf 'v1\n'
+      # tmux falls back to EDITOR only when VISUAL is unset.
+      printf 'v4\0%s\0%s\0' "${VISUAL+VISUAL=$VISUAL}" "${EDITOR:-}"
       tmux -V 2>/dev/null
       cat "$config_file"
     } | sha256sum
@@ -178,10 +191,10 @@ output_keybindings() {
 
 if [[ $print_only == "true" ]]; then
   output_keybindings
-  exit 0
+  exit $?
 fi
 
-records=$(output_keybindings)
+records=$(output_keybindings) || exit 1
 
 monitor_height=$(hyprctl monitors 2>/dev/null | awk '
   /^Monitor / { h = "" }
