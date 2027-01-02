@@ -148,7 +148,12 @@ OMARCHY_UPDATE_PIPE_LOG=1 OMARCHY_UPDATE_FLUSH_TIMEOUT_MS=20 run_update -y
 
 analyzer_bin="$test_tmp/analyzer-bin"
 mkdir -p "$analyzer_bin"
-sed "s#/tmp/omarchy-update\.log#$test_tmp/analyze.log#" "$ROOT/bin/omarchy-update-analyze-logs" >"$analyzer_bin/omarchy-update-analyze-logs"
+sed -e "s#/tmp/omarchy-update\.log#$test_tmp/analyze.log#" \
+  -e "s#/usr/share/limine-entry-tool.d#$test_tmp/no-limine-usr.d#g" \
+  -e "s#/etc/limine-entry-tool.conf#$test_tmp/no-limine-entry.conf#g" \
+  -e "s#/etc/limine-entry-tool.d#$test_tmp/root-dropins#g" \
+  -e "s#/etc/default/limine#$test_tmp/root-only-limine#g" \
+  "$ROOT/bin/omarchy-update-analyze-logs" >"$analyzer_bin/omarchy-update-analyze-logs"
 grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && ! grep -qF /tmp/omarchy-update.log "$analyzer_bin/omarchy-update-analyze-logs" ||
   fail "the log check under test reads the test's log"
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
@@ -441,6 +446,11 @@ printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "quiet Limine rebuild via /etc/limine-entry-tool.d drop-in falsely blocked reboot"
+mv "$quiet_limine_dropin/99-local.conf" "$quiet_limine_dropin/.local.conf"
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] || fail "a hidden Limine drop-in falsely blocked reboot"
+mv "$quiet_limine_dropin/.local.conf" "$quiet_limine_dropin/99-local.conf"
 # Limine treats trailing text as part of the value, even after a quiet drop-in.
 printf 'QUIET_MODE=yes # verbose\n' >"$test_tmp/verbose-limine"
 OMARCHY_LIMINE_ETC_DROPIN_DIR="$quiet_limine_dropin" OMARCHY_LIMINE_DEFAULT="$test_tmp/verbose-limine" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
@@ -472,7 +482,8 @@ if (( EUID != 0 )); then
   printf 'QUIET_MODE=yes\n' >"$root_only_limine"
   chmod 000 "$root_only_limine"
   root_only_sudo_bin="$test_tmp/root-only-sudo-bin"
-  mkdir -p "$root_only_sudo_bin"
+  mkdir -p "$root_only_sudo_bin" "$test_tmp/root-dropins"
+  ln -s missing "$test_tmp/root-dropins/stale.conf"
   cat >"$root_only_sudo_bin/sudo" <<STUB
 #!/bin/bash
 [[ \$1 == -n ]] && shift
