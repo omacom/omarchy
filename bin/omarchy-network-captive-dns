@@ -244,16 +244,25 @@ def apply_dhcp_dns(dev: str, servers: list[str], domains: list[str] | None = Non
   return True
 
 
-def revert_and_reload(devs: list[str]) -> None:
+def revert_and_reload(devs: list[str], *, full: list[str] | None = None) -> bool:
+  """Keep failed reverts on connected links pending for the recovery worker."""
+  retry = False
+  changed = False
   for dev in devs:
     if valid_iface(dev):
-      run_cmd(["resolvectl", "revert", "--", dev])
+      result = run_cmd(["resolvectl", "revert", "--", dev])
+      # A disconnected link may already be gone, so only retry full links.
+      if result.returncode != 0 and full and dev in full:
+        retry = True
+        continue
+      changed = True
       marker = STATE_DIR / dev
       if marker.exists():
         marker.unlink(missing_ok=True)
-  if devs:
+  if changed:
     run_cmd(["resolvectl", "flush-caches"])
     spawn_detached(["nmcli", "general", "reload", "dns-full"])
+  return retry
 
 
 def fallback_active_links(servers: list[str]) -> None:
@@ -310,9 +319,8 @@ def reconcile_full_markers(pinned: list[str], assume_full: bool = False) -> bool
       to_revert.append(dev)
     else:
       still_blocked = True
-  if to_revert:
-    revert_and_reload(to_revert)
-  return still_blocked
+  retry = revert_and_reload(to_revert, full=full)
+  return still_blocked or retry
 
 
 def recover_pinned_dns(
