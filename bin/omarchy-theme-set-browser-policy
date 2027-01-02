@@ -92,6 +92,12 @@ for policy_dir in "${POLICY_DIRS[@]}"; do
   [[ -d $policy_dir && ! -L $policy_dir ]] || continue
 
   dest=$policy_dir/color.json
+  # Extension repair alone creates no colour. An administrator can also
+  # have other settings in this file, so replace only the policy we write.
+  if [[ $policy_dir == "/etc/opt/chrome/policies/managed" ]]; then
+    omarchy_color='^\{"BrowserThemeColor": "#[0-9a-f]{6}", "BrowserColorScheme": "device"\}$'
+    [[ -f $dest && ! -L $dest && $(<"$dest") =~ $omarchy_color ]] || continue
+  fi
   staged=$(mktemp) || {
     failed=1
     continue

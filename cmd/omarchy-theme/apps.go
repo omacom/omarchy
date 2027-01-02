@@ -46,9 +46,11 @@ func execInPath(pathEnv string, env []string, name string, args ...string) *exec
 
 const browserDefaultColor = "#1c2027"
 
+const chromePolicyDir = "/etc/opt/chrome/policies/managed"
+
 var browserDefaultPolicyDirs = []string{
 	"/etc/chromium/policies/managed",
-	"/etc/opt/chrome/policies/managed",
+	chromePolicyDir,
 	"/etc/opt/edge/policies/managed",
 	"/etc/brave/policies/managed",
 }
@@ -109,6 +111,7 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 	}
 
 	expectedJSON := fmt.Sprintf(`{"BrowserThemeColor": "%s", "BrowserColorScheme": "device"}`, themeHex)
+	chromeDir := cmp.Or(os.Getenv("OMARCHY_CHROME_POLICY_DIR"), chromePolicyDir)
 	sawAny := false
 	allUnchanged := true
 	for _, dir := range policyDirs {
@@ -116,7 +119,12 @@ func cmdSetBrowser(_ []string, cio cmdIO) error {
 			continue
 		}
 		sawAny = true
-		if !browserFileIsCanonical(filepath.Join(dir, "color.json"), expectedJSON) {
+		color := filepath.Join(dir, "color.json")
+		// Chrome can have a managed directory for the bundled extensions alone.
+		if dir == chromeDir && !fileExists(color) {
+			continue
+		}
+		if !browserFileIsCanonical(color, expectedJSON) {
 			allUnchanged = false
 			break
 		}
