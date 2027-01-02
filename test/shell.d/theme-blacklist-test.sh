@@ -8,7 +8,8 @@ set -euo pipefail
 # package can create) is never offered: restoring it would leave the picker
 # unchanged. Hidden themes stay offered, preselected, so they can be restored.
 # The theme browser reads the same --all list to tell installed themes apart
-# from installable ones, and that contract is pinned here too.
+# from installable ones; theme-browser-installed-test.sh pins that contract
+# against the real browser.
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
@@ -84,15 +85,15 @@ run_blacklist "$fixture" || fail "the menu runs when hiding a theme" "$(cat "$te
 [[ -f $home/.config/omarchy/hidden-themes/tokyo-night ]] || fail "a selected theme is hidden"
 pass "a selected theme is hidden"
 
-# The browser's installed list uses --all so a hidden theme still counts as
-# installed rather than offering to install a second copy of it.
+# The list binary keeps a hidden theme with --all, which is what lets the
+# browser count it as installed rather than offering to install a second copy.
+# theme-browser-installed-test.sh opens the real browser against a hidden
+# theme and checks that its installed list actually contains it.
 visible=$(HOME="$home" OMARCHY_PATH="$fixture" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-list" --folders)
 all=$(HOME="$home" OMARCHY_PATH="$fixture" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-list" --all --folders)
 [[ $visible != *"tokyo-night"* ]] || fail "--folders omits a hidden theme" "$visible"
 [[ $all == *"tokyo-night"* ]] || fail "--all --folders keeps a hidden theme" "$all"
-grep -A 4 "id: installedProc" "$ROOT/shell/plugins/theme-browser/ThemeBrowser.qml" | grep -q -- "--all" ||
-  fail "the theme browser reads the installed list with --all"
-pass "a hidden theme still counts as installed"
+pass "the list binary keeps a hidden theme with --all"
 
 # With no theme installed at all the menu does not open on a blank entry.
 empty_fixture="$test_tmp/empty-omarchy"
