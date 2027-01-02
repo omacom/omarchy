@@ -447,14 +447,12 @@ Item {
     var updated = Object.assign({}, launchModes)
     updated[key] = next
     launchModes = updated
-    launchModesFile.setText(JSON.stringify(updated, null, 2) + "\n")
+    Quickshell.execDetached(["omarchy-agent-account-state", "launch-mode", key, next])
   }
 
   FileView {
-    id: launchModesFile
     path: root.launchModesPath
     watchChanges: true
-    atomicWrites: true
     printErrors: false
     onLoaded: {
       var parsed = {}

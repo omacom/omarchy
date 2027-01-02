@@ -549,24 +549,39 @@ func marshalOrderedObject(entries []orderedEntry) ([]byte, error) {
 }
 
 func moveLaunchModes(moves map[string]string) {
+	_ = updateLaunchModes(moves, nil)
+}
+
+// All providers and the panel share one file. Its inode changes on every
+// write, so take a separate lock after any provider lock.
+func updateLaunchModes(moves map[string]string, updates []orderedEntry) error {
+	lock, err := lockAccountFile("launch-modes")
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+
 	path := launchModesPath()
-	entries := readOrderedJSONObject(path)
-	if entries == nil {
-		return
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	entries := parseOrderedJSONObject(raw)
+	if err == nil && entries == nil {
+		return errors.New("invalid launch modes")
 	}
 	var kept []orderedEntry
-	var taken []orderedEntry
 	for _, e := range entries {
 		if newKey, ok := moves[e.key]; ok && e.key != newKey {
-			taken = append(taken, orderedEntry{key: newKey, val: e.val})
+			updates = append(updates, orderedEntry{key: newKey, val: e.val})
 		} else {
 			kept = append(kept, e)
 		}
 	}
-	if len(taken) == 0 {
-		return
+	if len(updates) == 0 {
+		return nil
 	}
-	for _, t := range taken {
+	for _, t := range updates {
 		if t.key == "" {
 			continue
 		}
@@ -584,9 +599,9 @@ func moveLaunchModes(moves map[string]string) {
 	}
 	encoded, err := marshalOrderedObject(kept)
 	if err != nil {
-		return
+		return err
 	}
-	_ = writeAtomicFile(path, filepath.Base(path)+".", encoded)
+	return writeAtomicFile(path, filepath.Base(path)+".", encoded)
 }
 
 func updateLaunchModeKey(oldKey, newKey string) {

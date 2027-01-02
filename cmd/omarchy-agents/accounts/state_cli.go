@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -230,6 +231,13 @@ func dispatchState(command string, args []string) error {
 			return err
 		}
 		return printJSON(entry)
+
+	case "launch-mode":
+		if len(args) != 2 || args[0] == "" || (args[1] != "cli" && args[1] != "gui") {
+			return accountErr("launch-mode <key> <cli|gui>")
+		}
+		mode, _ := json.Marshal(args[1])
+		return updateLaunchModes(nil, []orderedEntry{{key: args[0], val: mode}})
 
 	case "rename":
 		provider, err := providerArg(args)
