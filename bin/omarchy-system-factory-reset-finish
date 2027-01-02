@@ -17,11 +17,18 @@
 # one. A reset staged by an older Omarchy on a machine without @factory
 # (wipe-degraded) kept its root instead, never ran retire_tmp, and is scrubbed
 # in place here, a tagged @tmp emptied with it.
+#
+# A reset staged while /tmp lived on a secondary disk (omarchy disk tmp
+# DEVICE) records that disk in tmp-scratch-devices: retire_tmp only sees the
+# root device's top level. The factory fstab predates the scratch entry, so
+# nothing mounts the scratch disk on this boot and its tagged @tmp — the
+# previous system's /tmp — is deleted here, before tmp.mount.
 
 set -uo pipefail
 
 PROVISIONING_DIR=/var/lib/omarchy/provisioning
 TOP_MNT=/run/omarchy-system-factory-reset-finish-top
+SCRATCH_TOP_MNT=/run/omarchy-system-factory-reset-finish-scratch-top
 
 [[ -f $PROVISIONING_DIR/wipe-pending ]] || exit 0
 
@@ -48,12 +55,14 @@ abort() {
   # gated (it refuses to create a user on a half-wiped system).
   log "$1 — aborting; the wipe will retry on the next boot"
   umount "$TOP_MNT" 2>/dev/null || true
+  umount "$SCRATCH_TOP_MNT" 2>/dev/null || true
   rmdir "$TOP_MNT" 2>/dev/null || true
+  rmdir "$SCRATCH_TOP_MNT" 2>/dev/null || true
   exit 1
 }
 
 delete_subvolume() {
-  local path="$1"
+  local path="$1" top="${2:-$TOP_MNT}"
   [[ -d $path ]] || return 0
 
   if ! btrfs subvolume delete --recursive "$path" 2>/dev/null; then
@@ -64,7 +73,7 @@ delete_subvolume() {
     if [[ -n $nested ]]; then
       local sub
       while IFS= read -r sub; do
-        delete_subvolume "$TOP_MNT/${sub#<FS_TREE>/}"
+        delete_subvolume "$top/${sub#<FS_TREE>/}" "$top"
       done <<<"$nested"
     fi
     btrfs subvolume delete "$path"
@@ -127,6 +136,72 @@ repair_snapshots_dir() {
   fi
 }
 
+# Wipe the @tmp of a secondary disk the reset was staged with /tmp on
+# (tmp-scratch-devices, written by stage_scratch_tmp_wipe). The factory fstab
+# predates the scratch entry, so the disk is unmounted on this boot and the
+# subvolume can be deleted outright — no exchange into place is needed the way
+# retire_tmp does for the root disk, whose @tmp the factory fstab references.
+# Only a tagged @tmp that is really a subvolume is this system's to delete; an
+# untagged one may belong to another installation sharing the disk. A disk
+# that is absent or still locked cannot be wiped: warn loudly and go on — the
+# data left the machine with the disk, and gating provisioning forever on a
+# disk that never comes back would trap the handover. A delete that fails on
+# a present disk aborts instead, so the wipe retries and provisioning stays
+# gated rather than handing over the seller's files.
+wipe_scratch_tmp() {
+  local source dev root_dev root_kname dev_kname
+  [[ -f $PROVISIONING_DIR/tmp-scratch-devices ]] || return 0
+  # Only a full reset stages scratch devices: a degraded reset kept the
+  # running root, whose fstab still mounts the scratch @tmp at /tmp. Refuse
+  # the combination rather than delete a /tmp the kept system still uses.
+  [[ ! -f $PROVISIONING_DIR/wipe-degraded ]] || return 0
+  root_dev=$(root_device || true)
+  root_kname=$(basename "$(readlink -f "$root_dev" 2>/dev/null || true)")
+  while IFS= read -r source; do
+    [[ -n $source ]] || continue
+    case $source in
+      UUID=*) dev=/dev/disk/by-uuid/${source#UUID=} ;;
+      PARTUUID=*) dev=/dev/disk/by-partuuid/${source#PARTUUID=} ;;
+      *) dev=$source ;;
+    esac
+    if [[ ! -b $dev ]]; then
+      log "WARNING: $source (the previous system's /tmp disk) is not present or not unlocked; its @tmp could not be wiped — erase it manually before handing the machine on"
+      continue
+    fi
+    # Never touch the root device's own @tmp here: retire_tmp already
+    # exchanged a fresh one into place and the factory fstab mounts it.
+    dev_kname=$(basename "$(readlink -f "$dev" 2>/dev/null || true)")
+    if [[ -n $root_kname && $dev_kname == "$root_kname" ]]; then
+      log "skipping $source: it is the root device, whose @tmp retire_tmp already handled"
+      continue
+    fi
+    mkdir -p "$SCRATCH_TOP_MNT"
+    if ! mount -o subvolid=5 "$dev" "$SCRATCH_TOP_MNT"; then
+      log "WARNING: could not mount $source; its @tmp could not be wiped — erase it manually before handing the machine on"
+      rmdir "$SCRATCH_TOP_MNT" 2>/dev/null || true
+      continue
+    fi
+    if [[ -L $SCRATCH_TOP_MNT/@tmp ]]; then
+      log "leaving a symlinked @tmp on $source alone"
+    elif [[ -e $SCRATCH_TOP_MNT/@tmp ]]; then
+      if [[ $(getfattr --only-values -n user.omarchy.tmp "$SCRATCH_TOP_MNT/@tmp" 2>/dev/null) == "1" ]] \
+        && btrfs subvolume show "$SCRATCH_TOP_MNT/@tmp" >/dev/null 2>&1; then
+        log "deleting the previous system's /tmp subvolume on $source"
+        if ! delete_subvolume "$SCRATCH_TOP_MNT/@tmp" "$SCRATCH_TOP_MNT"; then
+          umount "$SCRATCH_TOP_MNT" 2>/dev/null || true
+          rmdir "$SCRATCH_TOP_MNT" 2>/dev/null || true
+          abort "could not delete the @tmp on $source"
+        fi
+      else
+        log "leaving the @tmp on $source alone; it is not this system's tagged subvolume"
+      fi
+    fi
+    umount "$SCRATCH_TOP_MNT" 2>/dev/null || true
+    rmdir "$SCRATCH_TOP_MNT" 2>/dev/null || true
+  done <"$PROVISIONING_DIR/tmp-scratch-devices"
+  rm -f "$PROVISIONING_DIR/tmp-scratch-devices"
+}
+
 main() {
   local device
   device=$(root_device)
@@ -171,6 +246,8 @@ main() {
     setfattr -n user.omarchy.tmp -v 1 "$TOP_MNT/@tmp" || abort "could not tag @tmp"
   fi
 
+  wipe_scratch_tmp
+
   repair_snapshots_dir
 
   umount "$TOP_MNT"
@@ -179,7 +256,7 @@ main() {
   log "trimming free space"
   fstrim -a 2>/dev/null || true
 
-  rm -f "$PROVISIONING_DIR/wipe-pending" "$PROVISIONING_DIR/wipe-degraded"
+  rm -f "$PROVISIONING_DIR/wipe-pending" "$PROVISIONING_DIR/wipe-degraded" "$PROVISIONING_DIR/tmp-scratch-devices"
   rm -f /etc/systemd/system/sysinit.target.wants/omarchy-system-factory-reset-finish.service
   rm -f /etc/systemd/system/omarchy-system-factory-reset-finish.service
 
