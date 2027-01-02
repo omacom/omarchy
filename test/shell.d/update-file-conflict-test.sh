@@ -9,7 +9,7 @@ trap 'rm -rf "$test_tmp"' EXIT
 
 export OMARCHY_PATH=/usr/share/omarchy
 stub_bin="$test_tmp/bin"
-mkdir -p "$stub_bin"
+mkdir -p "$stub_bin" "$test_tmp/home"
 
 cat >"$stub_bin/sudo" <<'STUB'
 #!/bin/bash
@@ -44,6 +44,8 @@ fi
 if [[ -n ${RETRY_FAILS:-} ]]; then
   # Optionally commit the file first, as a partial transaction would.
   [[ -n ${RETRY_INSTALLS:-} ]] && echo "packaged" >"$RETRY_INSTALLS"
+  # Optionally remove a vacated parent directory so restoring into it fails.
+  [[ -n ${RETRY_RMDIR:-} ]] && rmdir "$RETRY_RMDIR"
   echo "error: failed to retrieve some files" >&2
   exit 1
 fi
@@ -71,9 +73,11 @@ fi
 
 run_update() {
   local platform=${PLATFORM:-x86}
-  OMARCHY_REPLACED_DIR="$replaced" \
+  HOME="$test_tmp/home" \
+    OMARCHY_REPLACED_DIR="$replaced" \
     RETRY_FAILS="${RETRY_FAILS:-}" \
     RETRY_INSTALLS="${RETRY_INSTALLS:-}" \
+    RETRY_RMDIR="${RETRY_RMDIR:-}" \
     PACMAN_ATTEMPTS="$test_tmp/attempts" \
     CONFLICT_REPORT="$test_tmp/report" \
     OWNED_PATHS="${OWNED_PATHS:-}" \
@@ -350,6 +354,35 @@ run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
 [[ $(cat "$test_tmp/attempts") == 2 ]] ||
   fail "a clean upgrade runs more than one pacman transaction"
 pass "a clean upgrade runs a single pacman transaction"
+
+# If restoring one quarantined path fails during rollback, its backup stays put
+# and is reported, later paths still go back, and the temp error report is
+# removed.
+fresh_work
+mkdir -p "$work/a" "$work/b" "$test_tmp/reports"
+first="$work/a/one.conf"
+second="$work/b/two.conf"
+echo "first" >"$first"
+echo "second" >"$second"
+write_raw_report \
+  "omarchy-settings-dev: $first exists in filesystem" \
+  "omarchy-settings-dev: $second exists in filesystem"
+rc=0
+RETRY_FAILS=1 RETRY_RMDIR="$work/a" TMPDIR="$test_tmp/reports" \
+  run_update >"$test_tmp/out" 2>"$test_tmp/err" || rc=$?
+((rc == 1)) ||
+  fail "expected failed retry exit status 1, got $rc" "$(cat "$test_tmp/err")"
+[[ ! -e $first && ! -L $first ]] ||
+  fail "the un-restorable file unexpectedly exists"
+grep -qx "first" "$replaced$first" ||
+  fail "the backup for the failed restore was not retained"
+grep -qx "second" "$second" && [[ ! -e $replaced$second ]] ||
+  fail "a restore failure stopped the next file from being restored" "$(cat "$test_tmp/err")"
+[[ -z $(ls -A "$test_tmp/reports") ]] ||
+  fail "the error report temp file was not removed after a failed restore" "$(ls -A "$test_tmp/reports")"
+grep -Fq "failed to restore $first (check backup at $replaced$first)" "$test_tmp/err" ||
+  fail "stderr did not report the failed path and backup location" "$(cat "$test_tmp/err")"
+pass "a failed restore keeps the backup, reports it, restores later files, and cleans the report"
 
 # A platform whose boot package owns files no package does vouches for a
 # takeover before anything moves. Only a boot package's answer lets it through.
