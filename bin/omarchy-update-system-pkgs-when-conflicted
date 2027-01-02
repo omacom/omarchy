@@ -77,7 +77,9 @@ if grep -q 'unresolvable package conflicts detected' "$errors"; then
   fi
 
   echo -e "\e[33m\nA package conflict stopped this upgrade. Running it again so you can answer:\e[0m"
+  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=conflict" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   OMARCHY_UPDATE_INTERACTIVE=1 omarchy-update-system-pkgs
+  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=clear" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   exit 0
 fi
 

@@ -88,6 +88,17 @@ ln -s ../bin/pkexec "$SUDO_TEST_ROOT/mock/pkexec"
 write_stub systemd-inhibit 'while [[ $1 == --* ]]; do shift; done; exec "$@"'
 ln -s ../bin/systemd-inhibit "$SUDO_TEST_ROOT/mock/systemd-inhibit"
 
+(
+  source "$SHELL_TEST_DIR/fixtures/turkish-test-locale.sh"
+  if prepare_turkish_test_locale "$test_tmp/locales"; then
+    [[ $(LC_ALL=tr_TR.UTF-8 run_with_lock_env "$stub_bin/omarchy-update-lock" run printenv LC_ALL) == tr_TR.UTF-8 ]] ||
+      fail "a decimal comma must not block updates or change the updater's locale"
+    pass "the update lock accepts a fractional timeout in a decimal-comma locale"
+  else
+    skip "Turkish locale unavailable for update lock test"
+  fi
+)
+
 # omarchy-update should hold the lock before snapshotting, so a second update
 # cannot even enter its pre-update snapshot.
 update_snapshot_marker="$test_tmp/update-snapshot-started"

@@ -375,3 +375,8 @@ XDG_RUNTIME_DIR="$test_tmp" HYPRLAND_INSTANCE_SIGNATURE="" MANAGER_SIGNATURE=tes
 [[ ! -e $CALL_LOG.worker ]] || fail "SSH into Cloud must not detach into the headless compositor"
 grep -qx 'sudo -n systemctl poweroff --no-wall' "$CALL_LOG" || fail "SSH into Cloud retries poweroff directly"
 pass "SSH into Cloud stays attached even with a running headless compositor"
+
+: >"$call_log"
+"$ROOT/bin/omarchy-system" reboot --confirm || fail "reboot --confirm succeeds when no other users are signed in"
+[[ ! -s $call_log ]] || fail "reboot --confirm does not schedule or execute a reboot" "$(<"$call_log")"
+pass "reboot --confirm checks signed-in users without executing a reboot"

@@ -164,6 +164,8 @@ exit_session() {
 cloud_headless=${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-cloud-headless
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
+elif [[ ${2:-} == "--confirm" ]]; then
+  confirm_others
 elif [[ ${2:-} == "--execute" ]]; then
   # Lid handling ignores high-level sleep inhibitors. A headless Cloud session
   # has no local seat, so logind denies the lid inhibitor before poweroff.

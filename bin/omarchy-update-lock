@@ -56,7 +56,7 @@ case "${1:-}" in
     umask 077
     exec {OMARCHY_UPDATE_LOCK_FD}<>"$lock_path"
     umask "$old_umask"
-    if ! flock -n "$OMARCHY_UPDATE_LOCK_FD"; then
+    if ! LC_ALL=C flock -w 0.2 "$OMARCHY_UPDATE_LOCK_FD"; then
       echo "$(omarchy-i18n update.alreadyRunning)"
       owner_pid=""
       read -r owner_pid <"/proc/self/fd/$OMARCHY_UPDATE_LOCK_FD" || true

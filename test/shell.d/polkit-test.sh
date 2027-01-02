@@ -231,6 +231,16 @@ const makeScope = () => {
     driveDevice: '',
     driveLabel: '',
     driveQueue: [],
+    askpassRunId: '',
+    askpassReqId: '',
+    pendingAskpass: null,
+    parkedAskpass: null,
+    dismissedAskpass: null,
+    askpassVerify: { running: false, runId: '', reqId: '', isRetry: false, command: [] },
+    askpassDeliver: { running: false, secret: '', runId: '', reqId: '', cancelled: false, stdinEnabled: false, command: [] },
+    execCalls: [],
+    Util: { execArgv: argv => { scope.execCalls.push(argv) } },
+    Quickshell: { env: () => '/usr/share/omarchy' },
     submitted: true,
     cancelRevealed: false,
     pointerGate: { reset: () => {} },
@@ -266,6 +276,14 @@ const makeScope = () => {
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
+    extractFn('resumeNextPrompt'),
+    extractFn('sendAskpassFail'),
+    extractFn('validAskpassToken'),
+    extractFn('beginAskpass'),
+    extractFn('startAskpassVerify'),
+    extractFn('activateVerifiedAskpass'),
+    extractFn('cancelBlockedAskpass'),
+    extractFn('finishAskpass'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
     extractFn('dismissPolkit'),
@@ -372,6 +390,73 @@ const makeScope = () => {
   assertEqual(s.currentLabel, 'Unlock Backup', 'delayed polkit teardown preserves the drive label')
   s.driveChecked('/dev/sdb1', 0, '')
   assert(!s.isDialogVisible(), 'successful drive unlock hides the overlay immediately')
+}
+{
+  // Update askpass verifies before opening the card, shakes on retry, parks
+  // across unrelated Polkit prompts, cancels immediately on session lock,
+  // hides on finish/cancel, and rejects malformed tokens.
+  const s = makeScope()
+  s.polkitAgent.isActive = false
+  let failFlashes = 0
+  s.triggerFailureFeedback = () => { failFlashes++ }
+  assertEqual(s.beginAskpass('../bad', 'req1', false), 'invalid', 'askpass rejects path-traversal run IDs')
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 'askpass accepts valid tokens and queues verification')
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 're-sending a pending askpass request is idempotent')
+  assert(!s.isDialogVisible(), 'askpass does not show the dialog before peer verification succeeds')
+  s.pendingAskpass = null
+  s.askpassVerify.running = false
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-1', isRetry: false })
+  assert(s.isDialogVisible(), 'verified askpass makes the polkit overlay visible')
+  assertEqual(s.currentLabel, 'update.authPrompt', 'askpass sets the update authorization heading')
+  s.passwordInput.text = 'partial-pass'
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 're-sending an active askpass request returns ok')
+  assertEqual(s.passwordInput.text, 'partial-pass', 'idempotent askpass recheck preserves typed password')
+  assertEqual(s.pendingAskpass, null, 'idempotent askpass recheck does not restart verification')
+  assertEqual(s.askpassVerify.running, false, 'idempotent askpass recheck does not start verify process')
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-2', isRetry: true })
+  assertEqual(failFlashes, 1, 'askpass retry triggers shake/error feedback')
+
+  // Unrelated Polkit flow parks active askpass instead of cancelling it, then resumes it.
+  s.execCalls.length = 0
+  s.polkitAgent.isActive = true
+  s.beginFlow()
+  assertEqual(s.askpassReqId, '', 'polkit flow takes the card from askpass')
+  assertEqual(s.parkedAskpass && s.parkedAskpass.reqId, 'req-2', 'polkit flow parks active askpass instead of cancelling it')
+  assertEqual(s.beginAskpass('run-1', 'req-2', true), 'ok', 're-sending a parked askpass request is idempotent')
+  assertEqual(s.pendingAskpass, null, 'idempotent recheck leaves a parked askpass parked')
+  assertEqual(s.execCalls.length, 0, 'unrelated polkit flow does not cancel askpass')
+  s.onAuthenticationSucceeded()
+  assertEqual(s.askpassReqId, 'req-2', 'askpass resumes automatically once unrelated polkit flow finishes')
+  assert(s.isDialogVisible(), 'resumed askpass makes the overlay visible again')
+
+  // Session lock cancels active, parked, and queued-delivery askpass immediately and unlock never reopens it.
+  s.passwordInput.text = 'typed-secret'
+  s.askpassDeliver.secret = 'queued-secret'
+  s.askpassDeliver.runId = 'run-1'
+  s.askpassDeliver.reqId = 'req-2'
+  s.askpassDeliver.running = true
+  s.authenticationBlocked = true
+  s.cancelBlockedAskpass()
+  assertEqual(s.askpassReqId, '', 'locking clears active askpass')
+  assertEqual(s.passwordInput.text, '', 'locking clears any typed password')
+  assertEqual(s.askpassDeliver.secret, '', 'locking clears queued askpass delivery secret')
+  assertEqual(s.askpassDeliver.running, false, 'locking cancels pending askpass delivery process')
+  assert(s.execCalls.some(a => a.includes('--fail') && a.includes('blocked')), 'locking signals askpass helper with blocked failure')
+  s.authenticationBlocked = false
+  assert(!s.isDialogVisible(), 'unlocking never reopens a lock-cancelled askpass prompt')
+
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-3', isRetry: false })
+  s.finishAskpass('run-1')
+  assert(!s.isDialogVisible(), 'finishAskpass dismisses the overlay immediately')
+  s.activateVerifiedAskpass({ runId: 'run-1', reqId: 'req-4', isRetry: false })
+  s.cancelRequest()
+  assert(!s.isDialogVisible(), 'cancelling askpass dismisses the overlay immediately')
+  assertEqual(s.beginAskpass('run-1', 'req-4', false), 'cancelled', 'recheck right after cancel returns cancelled instead of reopening the card')
+  assertEqual(s.pendingAskpass, null, 'recheck after cancel does not start verification')
+  const restarted = makeScope()
+  restarted.polkitAgent.isActive = false
+  assertEqual(restarted.beginAskpass('run-1', 'req-4', false), 'ok', 'a restarted shell re-accepts an in-flight askpass request')
+  assertEqual(restarted.pendingAskpass && restarted.pendingAskpass.reqId, 'req-4', 'a restarted shell queues verification for the re-sent askpass request')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,

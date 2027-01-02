@@ -70,8 +70,22 @@ Item {
   property string driveLabel: ""
   // Drives waiting their turn, as { device, label }: one card at a time.
   property var driveQueue: []
+  // Active sudo -A update askpass request (omarchy-update-askpass), delivering
+  // the password over stdin -> private 0600 Unix socket, never via argv or PTY.
+  property string askpassRunId: ""
+  property string askpassReqId: ""
+  // Askpass waiting on peer verification (--verify), parked while a native
+  // Polkit prompt owns the card, or recently dismissed so rechecks after a
+  // cancel/lock/failure never reopen a closed prompt.
+  property var pendingAskpass: null
+  property var parkedAskpass: null
+  property var dismissedAskpass: null
 
-  readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== ""
+  readonly property bool dialogVisible: (polkitAgent.isActive && !authenticationBlocked && !dismissed) || driveDevice !== "" || (askpassReqId !== "" && !authenticationBlocked)
+
+  onAuthenticationBlockedChanged: {
+    if (authenticationBlocked) cancelBlockedAskpass()
+  }
 
   onSubmittedChanged: if (submitted) hideCancel()
 
@@ -88,7 +102,7 @@ Item {
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
-  readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && driveDevice === "" && askpassReqId === "" && !responseRequired && !submitted && !errorFlash
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon.
@@ -114,6 +128,13 @@ Item {
     }
     function unlockDrive(device: string, label: string): string {
       root.queueDrive(device, label)
+      return "ok"
+    }
+    function askpass(runId: string, reqId: string, retry: string): string {
+      return root.beginAskpass(runId, reqId, retry === "1")
+    }
+    function askpassDone(runId: string): string {
+      root.finishAskpass(runId)
       return "ok"
     }
   }
@@ -171,10 +192,141 @@ Item {
   }
 
   function nextDrive() {
-    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    if (driveDevice !== "" || askpassReqId !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
     var next = driveQueue[0]
     driveQueue = driveQueue.slice(1)
     beginDrive(next.device, next.label)
+  }
+
+  function resumeNextPrompt() {
+    if (parkedAskpass !== null && !authenticationBlocked && askpassReqId === "" && (!polkitAgent.isActive || dismissed)) {
+      var parked = parkedAskpass
+      parkedAskpass = null
+      activateVerifiedAskpass(parked)
+      return
+    }
+    nextDrive()
+  }
+
+  function sendAskpassFail(runId, reqId, reason) {
+    if (!validAskpassToken(runId) || !validAskpassToken(reqId)) return
+    Util.execArgv([
+      "/usr/bin/python3",
+      Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass",
+      "--fail",
+      runId,
+      reqId,
+      String(reason || "failed")
+    ])
+  }
+
+  function validAskpassToken(token) {
+    return /^[A-Za-z0-9_-]{1,64}$/.test(String(token || ""))
+  }
+
+  function beginAskpass(runId, reqId, isRetry) {
+    if (authenticationBlocked) return "blocked"
+    if (!validAskpassToken(runId) || !validAskpassToken(reqId)) return "invalid"
+    var rid = String(runId)
+    var qid = String(reqId)
+    if (dismissedAskpass !== null && dismissedAskpass.reqId === qid) return dismissedAskpass.outcome
+    if ((askpassRunId === rid && askpassReqId === qid)
+        || (pendingAskpass !== null && pendingAskpass.runId === rid && pendingAskpass.reqId === qid)
+        || (parkedAskpass !== null && parkedAskpass.runId === rid && parkedAskpass.reqId === qid)) {
+      return "ok"
+    }
+    dismissedAskpass = null
+    var req = { runId: rid, reqId: qid, isRetry: !!isRetry }
+    pendingAskpass = req
+    startAskpassVerify(req)
+    return "ok"
+  }
+
+  function startAskpassVerify(req) {
+    if (askpassVerify.running) return
+    askpassVerify.runId = req.runId
+    askpassVerify.reqId = req.reqId
+    askpassVerify.isRetry = !!req.isRetry
+    askpassVerify.command = [
+      "/usr/bin/python3",
+      Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass",
+      "--verify",
+      req.runId,
+      req.reqId
+    ]
+    askpassVerify.running = true
+  }
+
+  function activateVerifiedAskpass(req) {
+    if (!req) return
+    if (authenticationBlocked) {
+      sendAskpassFail(req.runId, req.reqId, "blocked")
+      return
+    }
+    if (polkitAgent.isActive && !dismissed) {
+      parkedAskpass = req
+      return
+    }
+    if (driveDevice !== "") {
+      driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
+      driveDevice = ""
+    }
+    if (req.isRetry && askpassRunId === req.runId && askpassReqId !== "") {
+      askpassReqId = req.reqId
+      responseRequired = true
+      triggerFailureFeedback()
+      return
+    }
+    resetSnapshot()
+    askpassRunId = req.runId
+    askpassReqId = req.reqId
+    currentLabel = I18n.t("update.authPrompt")
+    responseRequired = true
+    Qt.callLater(refocus)
+  }
+
+  function cancelBlockedAskpass() {
+    askpassDeliver.cancelled = true
+    askpassDeliver.secret = ""
+    askpassDeliver.runId = ""
+    askpassDeliver.reqId = ""
+    if (askpassDeliver.running) askpassDeliver.running = false
+    if (askpassReqId !== "") {
+      var rid = askpassRunId
+      var qid = askpassReqId
+      askpassRunId = ""
+      askpassReqId = ""
+      dismissedAskpass = { reqId: qid, outcome: "blocked" }
+      resetSnapshot()
+      sendAskpassFail(rid, qid, "blocked")
+    }
+    if (parkedAskpass !== null) {
+      var parked = parkedAskpass
+      parkedAskpass = null
+      dismissedAskpass = { reqId: parked.reqId, outcome: "blocked" }
+      sendAskpassFail(parked.runId, parked.reqId, "blocked")
+    }
+    if (pendingAskpass !== null) {
+      var pending = pendingAskpass
+      pendingAskpass = null
+      dismissedAskpass = { reqId: pending.reqId, outcome: "blocked" }
+      sendAskpassFail(pending.runId, pending.reqId, "blocked")
+    }
+  }
+
+  function finishAskpass(runId) {
+    if (parkedAskpass !== null && (runId === "" || parkedAskpass.runId === runId))
+      parkedAskpass = null
+    if (pendingAskpass !== null && (runId === "" || pendingAskpass.runId === runId))
+      pendingAskpass = null
+    if (askpassReqId === "") return
+    if (runId !== "" && askpassRunId !== runId) return
+    if (dismissedAskpass === null || dismissedAskpass.reqId !== askpassReqId)
+      dismissedAskpass = { reqId: askpassReqId, outcome: "done" }
+    askpassRunId = ""
+    askpassReqId = ""
+    resetSnapshot()
+    resumeNextPrompt()
   }
 
   function beginDrive(device, label) {
@@ -213,7 +365,13 @@ Item {
     } finally {
       switchingIdentity = false
     }
-    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    // Polkit's own request takes the card; park any active update askpass and
+    // re-queue any drive so unrelated Polkit prompts never interrupt an update.
+    if (askpassReqId !== "") {
+      parkedAskpass = { runId: askpassRunId, reqId: askpassReqId, isRetry: false }
+      askpassRunId = ""
+      askpassReqId = ""
+    }
     if (driveDevice !== "") {
       driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
       driveDevice = ""
@@ -256,10 +414,10 @@ Item {
 
   function dismissPolkit() {
     dismissed = true
-    // A queued drive may already have taken the card if cancelRequest() ran first.
-    if (driveDevice === "") {
+    // A queued drive or parked askpass may take the card right away.
+    if (driveDevice === "" && askpassReqId === "") {
       resetSnapshot()
-      nextDrive()
+      resumeNextPrompt()
     }
   }
 
@@ -272,6 +430,31 @@ Item {
   }
 
   function submitResponse() {
+    if (askpassReqId !== "") {
+      if (root.authenticationBlocked) {
+        cancelBlockedAskpass()
+        return
+      }
+      if (submitted) return
+      submitted = true
+      errorFlash = false
+      askpassDeliver.cancelled = false
+      askpassDeliver.secret = passwordInput.text
+      askpassDeliver.runId = askpassRunId
+      askpassDeliver.reqId = askpassReqId
+      askpassDeliver.command = [
+        "/usr/bin/python3",
+        Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass",
+        "--deliver",
+        askpassRunId,
+        askpassReqId
+      ]
+      askpassDeliver.stdinEnabled = true
+      askpassDeliver.running = true
+      passwordInput.text = ""
+      keyCatcher.forceActiveFocus()
+      return
+    }
     if (driveDevice !== "") {
       if (submitted) return
       submitted = true
@@ -296,13 +479,24 @@ Item {
   }
 
   function cancelRequest() {
+    if (askpassReqId !== "") {
+      var rid = askpassRunId
+      var qid = askpassReqId
+      askpassRunId = ""
+      askpassReqId = ""
+      dismissedAskpass = { reqId: qid, outcome: "cancelled" }
+      resetSnapshot()
+      Util.execArgv(["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-update-askpass", "--cancel", rid, qid])
+      resumeNextPrompt()
+      return
+    }
     var flow = polkitAgent.flow
     var hadDrive = driveDevice !== ""
     driveDevice = ""
     if (!hadDrive && polkitAgent.isActive) dismissed = true
     resetSnapshot()
     if (!hadDrive && flow) flow.cancelAuthenticationRequest()
-    nextDrive()
+    resumeNextPrompt()
   }
 
   function rejectBlockedRequest() {
@@ -381,6 +575,65 @@ Item {
     onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
   }
 
+  // Verify the askpass socket belongs to setuid sudo -A true inside the active
+  // Omarchy update session before ever displaying the password card.
+  Process {
+    id: askpassVerify
+    property string runId: ""
+    property string reqId: ""
+    property bool isRetry: false
+    onExited: function(exitCode) {
+      var verified = { runId: runId, reqId: reqId, isRetry: isRetry }
+      runId = ""
+      reqId = ""
+      isRetry = false
+      var current = root.pendingAskpass
+      if (!current || current.runId !== verified.runId || current.reqId !== verified.reqId) {
+        if (current) root.startAskpassVerify(current)
+        return
+      }
+      root.pendingAskpass = null
+      if (exitCode === 0) root.activateVerifiedAskpass(verified)
+      else {
+        root.dismissedAskpass = { reqId: verified.reqId, outcome: "fallback_terminal" }
+        root.sendAskpassFail(verified.runId, verified.reqId, "fallback_terminal")
+      }
+    }
+  }
+
+  // The password goes over stdin -> private 0600 Unix socket, never argv.
+  Process {
+    id: askpassDeliver
+    property string secret: ""
+    property string runId: ""
+    property string reqId: ""
+    property bool cancelled: false
+    onStarted: {
+      if (root.authenticationBlocked || cancelled || runId === "" || reqId === "") {
+        secret = ""
+        stdinEnabled = false
+        running = false
+        return
+      }
+      write(secret + "\n")
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) {
+      var rid = runId
+      var qid = reqId
+      var wasCancelled = cancelled
+      runId = ""
+      reqId = ""
+      cancelled = false
+      if (!wasCancelled && exitCode !== 0 && rid !== "" && qid !== "") {
+        root.dismissedAskpass = { reqId: qid, outcome: "deliver_failed" }
+        root.sendAskpassFail(rid, qid, "deliver_failed")
+        root.finishAskpass(rid)
+      }
+    }
+  }
+
   // The password goes over stdin, never argv, and closing stdin ends it.
   Process {
     id: driveUnlock
@@ -404,9 +657,9 @@ Item {
       if (isActive) root.syncFromFlow()
       else {
         root.dismissed = false
-        if (root.driveDevice === "") {
+        if (root.driveDevice === "" && root.askpassReqId === "") {
           root.resetSnapshot()
-          root.nextDrive()
+          root.resumeNextPrompt()
         }
       }
     }
@@ -554,7 +807,18 @@ Item {
 
           Text {
             anchors.fill: parent
-            visible: !agentMark.visible && !root.requesterPending
+            visible: !agentMark.visible && !root.requesterPending && root.askpassReqId !== ""
+            text: "\ue900"
+            color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+            font.family: "omarchy"
+            font.pixelSize: Style.font.iconLarge
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+          }
+
+          Text {
+            anchors.fill: parent
+            visible: !agentMark.visible && !root.requesterPending && root.askpassReqId === ""
             text: "\uf023"
             color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
             font.family: root.fontFamily

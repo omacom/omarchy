@@ -4,15 +4,17 @@
   "name": "Omarchy update",
   "version": "1.0.0",
   "author": "Omarchy",
-  "description": "Indicates available Omarchy updates",
+  "description": "Indicates available Omarchy updates and hosts the Omarchy update panel",
   "kinds": [
     "service",
-    "bar-widget"
+    "bar-widget",
+    "panel"
   ],
   "keepLoaded": true,
   "entryPoints": {
     "service": "Service.qml",
-    "barWidget": "BarWidget.qml"
+    "barWidget": "BarWidget.qml",
+    "panel": "UpdatePanel.qml"
   },
   "barWidget": {
     "displayName": "Omarchy update",

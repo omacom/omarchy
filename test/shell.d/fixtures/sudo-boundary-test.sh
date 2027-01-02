@@ -9,6 +9,8 @@ export SUDO_TEST_LOG="$boundary_tmp/events"
 export SUDO_TEST_CACHE="$boundary_tmp/cache"
 export OMARCHY_PATH="$SUDO_TEST_ROOT"
 export SUDO_TEST_HOME="$boundary_tmp/home"
+export XDG_STATE_HOME="$boundary_tmp/state"
+export OMARCHY_SYSTEM_STATE_DIR="$boundary_tmp/system"
 # The machine the render reads its region marker from. It starts global; a test
 # writes etc/omarchy/region here to model a regional install, never the host's.
 export SUDO_TEST_TARGET="$boundary_tmp/target"

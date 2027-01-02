@@ -10,6 +10,13 @@ require_command flock
 
 qml_fixture_scratch
 
+# Keep the compositor socket reachable without loading the user's update session.
+if [[ -n ${WAYLAND_DISPLAY:-} && $WAYLAND_DISPLAY != /* ]]; then
+  export WAYLAND_DISPLAY="${XDG_RUNTIME_DIR:-/run/user/$UID}/$WAYLAND_DISPLAY"
+fi
+export XDG_RUNTIME_DIR="$QML_FIXTURE_TMP/run"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+
 calls_file="$QML_FIXTURE_TMP/calls.log"
 gate_file="$QML_FIXTURE_TMP/release-gate"
 : >"$calls_file"

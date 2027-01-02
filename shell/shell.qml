@@ -671,6 +671,10 @@ ShellRoot {
       var target = service()
       return target ? target.updateAvailable === true : false
     })
+    api.barStatus = Qt.binding(function() {
+      var target = service()
+      return target && target.barStatus ? String(target.barStatus) : "none"
+    })
     var next = ({})
     for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
     next[proxyKey] = api

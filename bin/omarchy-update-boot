@@ -30,6 +30,10 @@ resolved=$(omarchy-lifecycle-dispatch --resolve "$operation" 2>"$errors") || sta
 # predates it and boots a chain the package does not manage, so verification
 # warns instead of failing every update until the package is installed.
 if (( status == 3 )); then
+  if [[ -n ${OMARCHY_UPDATE_BOOT_SKIPPED_FILE:-} ]]; then
+    printf '1\n' >"$OMARCHY_UPDATE_BOOT_SKIPPED_FILE" || exit 1
+  fi
+  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "warn=boot_unverified" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
   echo -e "\e[33m\n$(sed 's/^Error: //' "$errors")\n$(omarchy-i18n update.bootNotVerified)\e[0m" >&2
 elif (( status != 0 )); then
   cat "$errors" >&2
