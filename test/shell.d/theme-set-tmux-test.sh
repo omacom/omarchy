@@ -46,7 +46,8 @@ done
 for session in one two; do
   stty -F "$(tmux display-message -p -t "$session" '#{pane_tty}')" ixon echo || fail "enable flow control and echo"
   mkfifo "$SOCKET_DIR/$session" || fail "create a pipe for pane $session"
-  tmux pipe-pane -t "$session" "cat >'$SOCKET_DIR/$session'" || fail "capture pane $session"
+  # Open the FIFO read/write so a timeout before the first read cannot strand the writer.
+  tmux pipe-pane -t "$session" "exec cat 1<>'$SOCKET_DIR/$session'" || fail "capture pane $session"
 done
 
 # Ctrl+S in one pane must not hold up the theme change for every session.
