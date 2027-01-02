@@ -15,9 +15,14 @@ function keywordText(item) {
   return String((item && item.k) || "").toLowerCase()
 }
 
+function russianSearchText(text) {
+  return String(text || "").toLowerCase().normalize("NFC").replace(/ё/g, "е")
+}
+
 function filterEmojis(emojis, query, limit) {
   var values = Array.isArray(emojis) ? emojis : []
   var needle = normalizedQuery(query)
+  var russianNeedle = /[а-яё]/.test(needle) ? russianSearchText(needle) : ""
   var max = limit === undefined || limit === null ? 1000 : Number(limit)
   if (isNaN(max)) max = 1000
   max = Math.max(0, max)
@@ -28,7 +33,8 @@ function filterEmojis(emojis, query, limit) {
   for (var i = 0; i < values.length; i++) {
     var item = values[i]
     if (!item || !item.e) continue
-    if (!needle || keywordText(item).indexOf(needle) >= 0) {
+    if (!needle || keywordText(item).indexOf(needle) >= 0
+        || (russianNeedle && russianSearchText(item.ru).indexOf(russianNeedle) >= 0)) {
       out.push(item)
       if (out.length >= max) break
     }
