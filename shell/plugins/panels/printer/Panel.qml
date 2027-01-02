@@ -44,13 +44,12 @@ Panel {
 
   // On the bar only while a printer is set up, as the power widget is only
   // with a battery.
-  readonly property bool present: !!printService && printService.present
-  readonly property bool panelAvailable: present
+  readonly property bool panelAvailable: !!printService && printService.present
 
   visible: panelAvailable
-  implicitWidth: present ? button.implicitWidth : 0
-  implicitHeight: present ? button.implicitHeight : 0
-  onPresentChanged: if (!present) close()
+  implicitWidth: panelAvailable ? button.implicitWidth : 0
+  implicitHeight: panelAvailable ? button.implicitHeight : 0
+  onPanelAvailableChanged: if (!panelAvailable) close()
   onPrintServiceChanged: if (printService) printService.attach(root)
   Component.onDestruction: if (printService) printService.detach(root)
 
