@@ -760,7 +760,7 @@ def try_local_reflex(
     return _dispatch("set_theme", {"theme": m.group(1).strip()})
 
   # Even a missing app must stay out of the model's "switch to" theme route.
-  if m := re.fullmatch(r"switch to (?:the )?+(\S+(?:\s+\S+){0,2}) app(?:lication)?(?:,? please)?", cleaned, re.IGNORECASE):
+  if m := re.fullmatch(r"switch to (?:the )?+(\S.*) app(?:lication)?(?:,? please)?", cleaned, re.IGNORECASE):
     if match_only:
       return ""
     return execute_desktop_tool(

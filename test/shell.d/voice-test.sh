@@ -494,7 +494,11 @@ switched = []
 assert try_local_reflex("Switch to the app.", match_only=True) is None
 assert try_local_reflex("Could you switch to the Spotify app?", spawn=switched.append, app_dirs=[fake_apps]) == "Opening Spotify."
 assert try_local_reflex("Switch to the Google Chat app.", spawn=switched.append, app_dirs=[fake_apps]) == "Google Chat isn't installed on this machine."
-for installed, missing in (("YouTube", "YouTube Music"), ("Basecamp", "Basecamp Chat")):
+for installed, missing in (
+  ("YouTube", "YouTube Music"),
+  ("Basecamp", "Basecamp Chat"),
+  ("Visual Studio Code", "Visual Studio Code Insiders"),
+):
   (fake_apps / f"{installed}.desktop").write_text(f"[Desktop Entry]\nName={installed}\n")
   assert try_local_reflex(f"Switch to the {missing} app.", spawn=switched.append, app_dirs=[fake_apps]) == f"{missing} isn't installed on this machine."
 assert try_local_reflex("Switch to the Nord app.", spawn=switched.append, app_dirs=[fake_apps]) == "Nord isn't installed on this machine."
