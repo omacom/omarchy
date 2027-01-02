@@ -135,6 +135,9 @@
   "appearance.background.intros.off": {
     "label": "Off"
   },
+  "appearance.remove-background": {
+    "label": "Remove Background"
+  },
   "appearance.font": {
     "label": "Font"
   },

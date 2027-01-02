@@ -240,6 +240,21 @@ assert(!deletion.deleteConfirmOpen, 'Delete does nothing on a stock theme')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], false)
 deletion.requestDeleteSelectedTheme()
 assert(!deletion.deleteConfirmOpen, 'Delete does nothing in the background picker')
+
+const requestDeleteBackgroundFn = imagePickerQml.match(/function requestDeleteSelectedBackground\(\) \{[\s\S]*?\n  \}/)[0]
+const backgroundDeleteContext = {
+  backgroundMode: true, removeBackgroundMode: true, pendingDeleteBackground: '',
+  deleteBackgroundProc: { running: false }, deleteConfirm: { selectedIndex: 0 },
+  currentPath() { return '/backgrounds/selected.jpg' }, deleteConfirmOpen: false
+}
+require('vm').runInNewContext(requestDeleteBackgroundFn, backgroundDeleteContext)
+backgroundDeleteContext.requestDeleteSelectedBackground()
+assertEqual(backgroundDeleteContext.pendingDeleteBackground, '/backgrounds/selected.jpg', 'background removal remembers the selected source')
+assert(backgroundDeleteContext.deleteConfirmOpen, 'removing a background asks for confirmation')
+backgroundDeleteContext.deleteConfirmOpen = false
+backgroundDeleteContext.deleteBackgroundProc.running = true
+backgroundDeleteContext.requestDeleteSelectedBackground()
+assert(!backgroundDeleteContext.deleteConfirmOpen, 'background removal does not ask while a deletion is running')
 deletion = deleteContext('/cache/previews/fjord.jpg', ['fjord'], true)
 deletion.requestDeleteSelectedTheme()
 deletion.deleteThemeProc.running = true
@@ -532,3 +547,73 @@ require('vm').runInNewContext(cardAtFn, negSkewCtx)
 assertEqual(negSkewCtx.imageCardAt(120, 90), null, 'negative skew excludes empty bottom-left corner')
 assertEqual(negSkewCtx.imageCardAt(290, 90), negSkewCard, 'negative skew includes filled bottom-right corner')
 JS
+
+
+# Removing a synthetic user background should announce the operation as a
+# background removal, not reuse the theme-removal notification.
+background_test_tmp=$(mktemp -d)
+trap 'rm -rf -- "$background_test_tmp"' EXIT
+mock_bin="$background_test_tmp/bin"
+background="$background_test_tmp/home/.config/omarchy/backgrounds/synthetic.png"
+notification="$background_test_tmp/notification"
+mkdir -p "$mock_bin" "${background%/*}"
+: >"$background"
+cat >"$mock_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_NOTIFICATION"
+SH
+chmod +x "$mock_bin/omarchy-notification-send"
+HOME="$background_test_tmp/home" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_NOTIFICATION="$notification" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-bg-remove" "$background"
+[[ ! -e $background ]] || fail "the synthetic user background is removed"
+[[ $(<"$notification") == $'Background removed\nsynthetic.png' ]] || fail "background removal uses its own notification" "$(cat "$notification")"
+pass "removing a background sends a background-specific notification"
+
+# A cached theme background resolves back to its source before removal.
+theme_home="$background_test_tmp/theme-home"
+fake_omarchy="$background_test_tmp/omarchy"
+mkdir -p "$theme_home/.local/state/omarchy/current/theme/backgrounds" "$fake_omarchy/themes/demo/backgrounds"
+printf 'demo\n' >"$theme_home/.local/state/omarchy/current/theme.name"
+: >"$theme_home/.local/state/omarchy/current/theme/backgrounds/red.png"
+: >"$fake_omarchy/themes/demo/backgrounds/red.png"
+cat >"$mock_bin/pkexec" <<'SH2'
+#!/bin/bash
+"$@"
+SH2
+cat >"$mock_bin/omarchy-shell" <<'SH2'
+#!/bin/bash
+exit 0
+SH2
+chmod +x "$mock_bin/pkexec" "$mock_bin/omarchy-shell"
+HOME="$theme_home" OMARCHY_PATH="$fake_omarchy" \
+  OMARCHY_TEST_NOTIFICATION="$notification" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-bg-remove" "$theme_home/.local/state/omarchy/current/theme/backgrounds/red.png"
+[[ ! -e $fake_omarchy/themes/demo/backgrounds/red.png ]] || fail "the cached background path removes its theme source"
+[[ ! -e $theme_home/.local/state/omarchy/current/theme/backgrounds/red.png ]] || fail "the cached theme background is removed too"
+pass "removing a cached theme background removes its source and cache"
+
+# Removing a user picture with the same name must not remove a theme picture.
+user_home="$background_test_tmp/user-home"
+user_background="$user_home/.config/omarchy/backgrounds/demo/blue.png"
+cached_theme_background="$user_home/.local/state/omarchy/current/theme/backgrounds/blue.png"
+mkdir -p "${user_background%/*}" "${cached_theme_background%/*}"
+: >"$user_background"
+: >"$cached_theme_background"
+HOME="$user_home" OMARCHY_PATH="$fake_omarchy" \
+  OMARCHY_TEST_NOTIFICATION="$notification" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-bg-remove" "$user_background"
+[[ ! -e $user_background ]] || fail "a user picture is removed"
+[[ -f $cached_theme_background ]] || fail "removing a user picture leaves a same-named theme picture alone"
+pass "removing a user picture keeps a same-named theme picture"
+
+# A linked user picture removes only the link and keeps its target.
+mkdir -p "$user_home/Pictures" "$user_home/.config/omarchy/backgrounds/demo"
+: >"$user_home/Pictures/real.png"
+ln -s "$user_home/Pictures/real.png" "$user_home/.config/omarchy/backgrounds/demo/link.png"
+HOME="$user_home" OMARCHY_PATH="$fake_omarchy" \
+  OMARCHY_TEST_NOTIFICATION="$notification" PATH="$mock_bin:$ROOT/bin:$PATH" \
+  bash "$ROOT/bin/omarchy-theme-bg-remove" "$user_home/.config/omarchy/backgrounds/demo/link.png"
+[[ ! -L $user_home/.config/omarchy/backgrounds/demo/link.png ]] || fail "removing a linked picture removes its link"
+[[ -f $user_home/Pictures/real.png ]] || fail "removing a linked picture keeps its target"
+pass "removing a linked picture keeps the linked image"
