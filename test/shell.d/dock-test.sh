@@ -529,6 +529,46 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
+# Minimizing a window that already waits on the dock's hidden workspace without
+# a tag sends it to the focused workspace instead of leaving it stranded, and
+# closes the minimized workspace the user is looking at.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  activewindow) printf '{"address":"0xabc","workspace":{"id":-98,"name":"special:minimized"}}\n' ;;
+  clients) printf '[{"address":"0xabc","workspace":{"id":-98,"name":"special:minimized"},"tags":[]}]\n' ;;
+  monitors) printf '[{"name":"eDP-1","focused":true,"activeWorkspace":{"id":4},"specialWorkspace":{"name":"special:minimized"}}]\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+minimize
+grep -qxF 'hl.dsp.focus({ monitor = "eDP-1" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.workspace.toggle_special("minimized")' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.focus({ workspace = "4" })' "$TMPDIR/hyprctl.log" &&
+  ! grep -q 'window.move' "$TMPDIR/hyprctl.log" ||
+  fail "minimizing an untagged window on the dock's workspace focuses the active workspace and closes the minimized workspace" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimizing an untagged window on the dock's workspace recovers to the active workspace"
+
+# Minimizing a regular window while the dock's hidden workspace is showing
+# closes it, so the user does not stay on a workspace that just emptied out.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xdef","workspace":{"id":2}}]\n' ;;
+  activewindow) printf '{"address":"0xdef","workspace":{"id":2}}\n' ;;
+  monitors) printf '[{"name":"eDP-1","focused":true,"activeWorkspace":{"id":2},"specialWorkspace":{"name":"special:minimized"}}]\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+  eval) printf 'eval %s\n' "\$2" | paste -sd ' ' >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+: >"$TMPDIR/hyprctl.log"
+minimize
+grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.focus({ monitor = "eDP-1" })' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'hl.dsp.workspace.toggle_special("minimized")' "$TMPDIR/hyprctl.log" ||
+  fail "minimizing while the minimized workspace is showing closes it" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimizing a window closes a visible minimized workspace"
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
