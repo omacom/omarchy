@@ -1886,7 +1886,7 @@ Panel {
   // if it doesn't. Agents that ship a white mark carry an `assets/<id>-light.svg`
   // twin for light surfaces.
   function iconCandidatesForProvider(p, surfaceColor) {
-    if (!p) return []
+    if (!p || p.more || p.opencode) return []
     var id = p.iconId || p.providerId
     var candidates = []
     if (Util.luminance(surfaceColor || Commons.Color.background) >= 0.5)
