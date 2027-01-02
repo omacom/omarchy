@@ -33,6 +33,8 @@ QtObject {
       out.push({
         address: "0x" + String(toplevels[i].address || "").replace(/^0x/, ""),
         appId: String(toplevel.appId || ""),
+        workspaceId: workspace.id,
+        pinned: !!toplevels[i].lastIpcObject?.pinned,
         minimized: minimized,
         toplevel: toplevel
       })

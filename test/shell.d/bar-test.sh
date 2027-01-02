@@ -13,6 +13,16 @@ run_node_test <<'JS'
 const fs = require('fs')
 const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
 
+// XP Start must forget removed or hidden entries and keep all six places
+// filled even when a recent application is also a built-in shortcut.
+const xp = requireFromRoot('shell/plugins/bar/widgets/xpstart/Programs.js')
+const catalog = xp.catalog([{ entry: { id: 'plain.desktop', categories: ['Utility'] } }, { entry: { id: 'local' } }])
+assertDeepEqual(catalog.folders.map(f => f.key), ['accessories', 'other'], 'uncategorized applications still appear in All Programs')
+const recent = xp.history('["app:removed","app:plain.desktop","app:local","off"]', catalog.apps)
+assertDeepEqual(recent, ['app:plain.desktop', 'app:local'], 'Start history admits only available apps and shortcuts')
+assertDeepEqual(xp.recent(recent, catalog.apps), [...recent, 'player', 'remote', 'folder', 'calculator'], 'recent apps move to the front of Start')
+assertDeepEqual(xp.recent(['app:plain.desktop'], catalog.apps), ['app:plain.desktop', 'player', 'remote', 'folder', 'calculator', 'terminal'], 'the editor appears only once')
+
 // A widget's slot can be on the bar without being drawn (hidden by the
 // widget, or folded away by a drag), so panel routing has to pick the one
 // that is actually on screen, whichever registered first.

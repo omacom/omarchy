@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="8" height="28" viewBox="0 0 8 28">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a5ce4"/><stop offset="0.04" stop-color="#3d95ff"/><stop offset="0.1" stop-color="#2a7df5"/><stop offset="0.18" stop-color="#0b5be6"/><stop offset="0.5" stop-color="#0455e0"/><stop offset="0.8" stop-color="#0a62f5"/><stop offset="0.92" stop-color="#0a62f5"/><stop offset="1" stop-color="#0340b8"/></linearGradient></defs>
-  <rect width="8" height="28" fill="url(#g)"/>
-</svg>

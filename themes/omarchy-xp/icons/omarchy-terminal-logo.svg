@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
-  <title>Terminal</title>
-  <defs></defs>
-  <g transform="translate(8 6) scale(0.3902) translate(-85.52 -108.52)"><defs><linearGradient id="main" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#88cf7c"/><stop offset="1" stop-color="#55bb44"/></linearGradient></defs><path d="M140 176L234 252L140 328" fill="none" stroke="url(#main)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/><rect x="300" y="186" width="40" height="132" rx="20" fill="#eebb22"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+<defs>
+<radialGradient id="shade" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#0b133f" stop-opacity=".48"/><stop offset="50%" stop-color="#111a45" stop-opacity=".28"/><stop offset="100%" stop-color="#0c103a" stop-opacity="0"/></radialGradient>
+<linearGradient id="side" x2="78%" y2="100%"><stop offset="0%" stop-color="#cad7f6" stop-opacity="1"/><stop offset="33.3333%" stop-color="#9baacd" stop-opacity="1"/><stop offset="66.6667%" stop-color="#7384ae" stop-opacity="1"/><stop offset="100%" stop-color="#42527d" stop-opacity="1"/></linearGradient>
+<linearGradient id="ivory" x2="78%" y2="100%"><stop offset="0%" stop-color="#ffffff" stop-opacity="1"/><stop offset="25%" stop-color="#f5f3ec" stop-opacity="1"/><stop offset="50%" stop-color="#e3e0da" stop-opacity="1"/><stop offset="75%" stop-color="#c9c7c4" stop-opacity="1"/><stop offset="100%" stop-color="#999a9a" stop-opacity="1"/></linearGradient>
+<linearGradient id="cmd" x2="0%" y2="100%"><stop offset="0%" stop-color="#191e31" stop-opacity="1"/><stop offset="50%" stop-color="#080c19" stop-opacity="1"/><stop offset="100%" stop-color="#010309" stop-opacity="1"/></linearGradient>
+<linearGradient id="cmdBar" x2="0%" y2="100%"><stop offset="0%" stop-color="#b1deff" stop-opacity="1"/><stop offset="33.3333%" stop-color="#5eafff" stop-opacity="1"/><stop offset="66.6667%" stop-color="#1b70db" stop-opacity="1"/><stop offset="100%" stop-color="#034da6" stop-opacity="1"/></linearGradient>
+</defs>
+<ellipse cx="33" cy="55" rx="31" ry="8" fill="url(#shade)"/>
+<rect x="3" y="10" width="58" height="45" rx="2" fill="url(#side)" stroke="#404666" stroke-width="0.95"/>
+<rect x="4" y="9" width="55.7" height="44" rx="1" fill="url(#ivory)" stroke="#616e84" stroke-width="1.15"/>
+<rect x="5" y="10" width="54" height="8" rx="0.35" fill="url(#cmdBar)"/>
+<rect x="6" y="19" width="52" height="32" rx="0" fill="url(#cmd)"/>
+<path d="M21 27Q10 22 10 34Q10 45 21 41M26 30V31M26 38V39M31 25L40 44" fill="none" stroke="#ffffff" stroke-width="2.4"/>
+<path d="M42 43H51" fill="none" stroke="#ffffff" stroke-width="1.8"/>
 </svg>

@@ -2439,7 +2439,13 @@ Item {
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
-          anchors.leftMargin: Style.space(8)
+          // A button drawn against the screen edge needs its slot there too,
+          // so the corner receives the same click and drag as the button.
+          anchors.leftMargin: {
+            const first = root.moduleSlots.find(slot => slot.window === barWindow && slot.widgetKey === leftModules.keys[0])
+            const item = first?.activeItem
+            return item && item.visible && item.flushLeft === true ? 0 : Style.space(8)
+          }
           anchors.verticalCenter: parent.verticalCenter
         }
 

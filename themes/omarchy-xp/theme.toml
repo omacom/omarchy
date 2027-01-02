@@ -10,7 +10,7 @@ selection = "#b5cdf0"
 muted = "#8a887c"
 splash_accent = "#ffffff"
 splash_foreground = "#ffffff"
-splash_background = "#5a7edc"
+splash_background = "#3669c8"
 background = "#ffffff"
 dark_background = "#ece9d8"
 darker_background = "#d4d0bf"
@@ -36,44 +36,63 @@ bright_magenta = "#a040ae"
 
 [hyprland]
 layout = "floating"
-gaps_in = 4
-gaps_out = 8
-border_size = 3
-rounding = 7
-active_border = "#0b4fd6"
-inactive_border = "#7b97dd"
+gaps_in = 3
+gaps_out = 5
+rounding = 0
+active_border = "#0855dd"
+inactive_border = "#7a96df"
+active_opacity = 1.0
+inactive_opacity = 1.0
+dim_inactive = false
 
+[hyprland.blur]
+enabled = false
 [hyprland.shadow]
 enabled = true
-range = 12
-render_power = 3
-offset = [2, 4]
-color = "#00000050"
+range = 7
+render_power = 2
+offset = [2, 3]
+color = "#00092350"
+color_inactive = "#00092330"
+[hyprland.animations]
+windows = false
+workspaces = false
+layers = { speed = 1.1, curve = "linear", style = "fade" }
+fade = { speed = 1.1, curve = "linear" }
+
+[windows.frame]
+size = 3
+slice = 3
+repeat = 4
+image = "titlebar/frame.svg"
+image_inactive = "titlebar/frame-idle.svg"
 
 [windows.titlebar]
-height = 28
-color = "#0455e0"
-image = "titlebar/bar.svg"
-image_inactive = "titlebar/bar-inactive.svg"
+height = 26
+color = "#0055e5"
+color_inactive = "#7a96df"
+image = "titlebar/luna.svg"
+image_inactive = "titlebar/luna-idle.svg"
 icon = true
 title = true
 font = "Liberation Sans"
-font_size = 14
+font_size = 13
 font_weight = "bold"
+align = "left"
 text_color = "#ffffff"
-text_color_inactive = "#dbe4fb"
-padding = 6
+text_color_inactive = "#e6edff"
+padding = 3
 button_padding = 2
 buttons = [
-  { action = "close", size = 21, image = "titlebar/close.svg", image_inactive = "titlebar/close-inactive.svg", image_hover = "titlebar/close-hover.svg" },
-  { action = "maximize", size = 21, image = "titlebar/maximize.svg", image_inactive = "titlebar/maximize-inactive.svg", image_hover = "titlebar/maximize-hover.svg" },
-  { action = "minimize", size = 21, image = "titlebar/minimize.svg", image_inactive = "titlebar/minimize-inactive.svg", image_hover = "titlebar/minimize-hover.svg" },
+  { action = "close", size = 21, image = "titlebar/close.svg", image_hover = "titlebar/close-hot.svg", image_inactive = "titlebar/close-idle.svg" },
+  { action = "maximize", size = 21, image = "titlebar/max.svg", image_hover = "titlebar/max-hot.svg", image_inactive = "titlebar/max-idle.svg" },
+  { action = "minimize", size = 21, image = "titlebar/min.svg", image_hover = "titlebar/min-hot.svg", image_inactive = "titlebar/min-idle.svg" },
 ]
 
 [bar]
 position = "bottom"
 background = "opaque"
-left = [{ id = "omarchy.menu", label = "start", attached = true }, "omarchy.window-list"]
+left = ["omarchy.xp-start", "omarchy.window-list"]
 right = [
   "omarchy.indicators",
   "omarchy.tray",
@@ -95,8 +114,9 @@ visibility = "off"
 side = "left"
 icons = [
   { id = "computer", label = "My Computer" },
-  { id = "browser", label = "Internet" },
   { id = "home", label = "My Files" },
+  { id = "network", label = "Network Places" },
+  { id = "browser", label = "Internet" },
   { id = "trash", label = "Recycle Bin" },
 ]
 
@@ -104,20 +124,19 @@ icons = [
 layout = "splash"
 
 [shell.bar]
-background = "#5a9bf8 #2f74ea #245edb #245edb #2460de #2460de #235cd8 #2157d0 #1f4fbe #17398f 90deg"
+background = "#5c9bfb #4286ee #2869e3 #235cda #235fdb #235fdb #235fdb #194dc4 #103997 90deg"
 background_alpha = 1.0
 text = "#ffffff"
 active = "#ffd34d"
-scale_with_font = true
+scale_with_font = false
 size_horizontal = 32
 size_vertical = 36
-menu_background = "#8fd07a #4fae45 #3c9a3c #389438 #3c9a3c #338a33 #256f25 90deg"
 item_background = "#7fb0fb #4486f3 #3c81f3 #3c81f3 #3a7cec #2f69d6 90deg"
 active_item_background = "#17398f #1e52b7 #1f56c0 #2259c6 90deg"
 
 [shell.hyprland]
-active_border = "#0b4fd6"
-active_border_foreground = "#0b4fd6"
+active_border = "#0855dd"
+active_border_foreground = "#0855dd"
 
 [shell.controls]
 normal_color = "#000000"
@@ -161,7 +180,7 @@ base_size = 12
 background = "#ece9d8"
 background_alpha = 1.0
 text = "#000000"
-border = "#0b4fd6"
+border = "#0855dd"
 border_width = 2
 border_alpha = 1.0
 
@@ -186,7 +205,7 @@ countdown = "#316ac6"
 background = "#ffffff"
 background_alpha = 1.0
 text = "#000000"
-border = "#0b4fd6"
+border = "#0855dd"
 border_width = 3
 border_alpha = 1.0
 scrim = "#000000"
@@ -202,7 +221,7 @@ selected_border_alpha = 1.0
 background = "#ffffff"
 background_alpha = 1.0
 text = "#000000"
-border = "#0b4fd6"
+border = "#0855dd"
 border_width = 3
 border_alpha = 1.0
 scrim = "#000000"
@@ -221,14 +240,14 @@ height = 64
 size = 8
 
 [shell.omi]
-shape = "orb"
+shape = "clippy"
 colors = "#4fae45 #316ac6 #ffd34d"
 
 [shell.polkit]
 background = "#ece9d8"
 background_alpha = 1.0
 text = "#000000"
-border = "#0b4fd6"
+border = "#0855dd"
 border_error = "#b5230f"
 border_width = 2
 border_alpha = 1.0
