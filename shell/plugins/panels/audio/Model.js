@@ -204,7 +204,7 @@ function streamRepresentsMprisPlayer(streamLabel, playerLabel) {
 }
 
 function mprisLabelsFor(players, predicate) {
-  var values = Array.isArray(players) ? players : []
+  var values = players || []
   var playingCandidates = []
   var candidates = []
   var playingProxyCandidates = []
@@ -245,7 +245,7 @@ function unmatchedMprisStreamLabel(label, players, streams) {
   if (!streamLabelIsGeneric(label)) return ""
 
   return mprisLabelsFor(players, function(playerLabel) {
-    var values = Array.isArray(streams) ? streams : []
+    var values = streams || []
     for (var i = 0; i < values.length; i++) {
       var stream = values[i]
       var streamLabel = rawStreamLabel(stream)
@@ -264,6 +264,39 @@ function streamLabel(node, players, streams, tr) {
   return friendlyStreamLabel(matchingMprisStreamLabel(label, players)
     || unmatchedMprisStreamLabel(label, players, streams)
     || label) || t("audio.stream", "Stream")
+}
+
+// Spotify restores its own level on track changes. Other players
+// such as mpv apply their gain in series with the PipeWire stream gain.
+function isSpotifyStream(node) {
+  return !!node && (streamLabelKey(node.name) === "spotify"
+    || streamLabelKey(nodeProps(node)["application.name"]) === "spotify")
+}
+
+function spotifyVolumePlayer(node, players, streams) {
+  // The label of a generic audio-src can be a guess. Never write on that basis.
+  if (!isSpotifyStream(node) || !players || !streams) return null
+  var found = false
+  for (var i = 0; i < streams.length; i++) {
+    if (streams[i] === node) found = true
+    else if (isSpotifyStream(streams[i])) return null
+  }
+  if (!found) return null
+
+  for (var j = 0; j < players.length; j++) {
+    var p = players[j]
+    if (p && p.dbusName === "org.mpris.MediaPlayer2.spotify" && p.canControl && p.volumeSupported)
+      return p
+  }
+  return null
+}
+
+function setStreamVolume(node, spotify, value) {
+  if (!node || !node.audio) return
+  var level = Math.max(0, Math.min(1.5, value))
+  // MPRIS can still report an earlier level while the last write is in flight.
+  if (spotify) spotify.volume = Math.min(1, level)
+  node.audio.volume = level
 }
 
 function streamRepresentsPlayer(node, player, players, streams) {
@@ -356,6 +389,8 @@ if (typeof module !== "undefined") {
     unmatchedMprisStreamLabel: unmatchedMprisStreamLabel,
     streamLabel: streamLabel,
     streamRepresentsPlayer: streamRepresentsPlayer,
+    spotifyVolumePlayer: spotifyVolumePlayer,
+    setStreamVolume: setStreamVolume,
     isUntypedSource: isUntypedSource,
     availableDevices: availableDevices,
     hardwareSink: hardwareSink,

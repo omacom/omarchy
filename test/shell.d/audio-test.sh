@@ -59,6 +59,36 @@ assertEqual(audio.unmatchedMprisStreamLabel('audio-src', players, streams), 'Spo
 assertEqual(audio.streamLabel(streams[1], players, streams), 'Spotify', 'audio labels generic streams from MPRIS')
 assert(audio.streamRepresentsPlayer(streams[1], players[0], players, streams), 'audio links generic streams to active player')
 
+const qmlPlayerList = { 0: players[0], length: 1 }
+assertEqual(audio.streamLabel(streams[1], qmlPlayerList, streams), 'Spotify', 'audio labels generic streams from array-like player lists')
+
+const spotify = { ...players[0], canControl: true, volumeSupported: true, volume: 0.4 }
+const mpv = { ...spotify, dbusName: 'org.mpris.MediaPlayer2.mpv', identity: 'mpv', volume: 0.7 }
+const row = { ...streams[1], name: 'spotify', audio: { volume: 0.8 } }
+const target = audio.spotifyVolumePlayer(row, { 0: mpv, 1: spotify, length: 2 }, [row])
+audio.setStreamVolume(row, target, 0.65)
+assertEqual(spotify.volume, 0.65, 'Spotify remembers a change on its audio-src stream')
+assertEqual(row.audio.volume, 0.65, 'the current stream changes too')
+audio.setStreamVolume(row, target, 1.6)
+assertDeepEqual([row.audio.volume, spotify.volume], [1.5, 1], 'boost stays on the stream')
+assertEqual(audio.spotifyVolumePlayer(row, [spotify], [row, { name: 'spotify' }]), null, 'two Spotify streams are ambiguous')
+assertEqual(audio.spotifyVolumePlayer(streams[1], [spotify], streams), null, 'a guessed label never controls Spotify')
+assertEqual(audio.spotifyVolumePlayer(row, [{ ...spotify, canControl: false }], [row]), null, 'a read-only Spotify player is skipped')
+assertEqual(audio.spotifyVolumePlayer(row, [{ ...spotify, volumeSupported: false }], [row]), null, 'unsupported players are skipped')
+assertEqual(audio.spotifyVolumePlayer(row, [spotify], [{ ...row }]), null, 'a stale row cannot control its replacement')
+const movie = { name: 'mpv', audio: { volume: 0.8 } }
+audio.setStreamVolume(movie, audio.spotifyVolumePlayer(movie, [mpv, spotify], [movie, row]), 0.5)
+assertEqual(movie.audio.volume, 0.5, 'mpv still gets the selected stream level')
+assertEqual(mpv.volume, 0.7, 'mpv does not get a second gain adjustment')
+assertEqual(spotify.volume, 1, 'moving the mpv slider leaves Spotify alone')
+
+// A delayed notification from the first boost can still report 100% after the drop.
+let lastWrite
+const delayed = { get volume() { return 1 }, set volume(value) { lastWrite = value } }
+audio.setStreamVolume(row, delayed, 0.95)
+audio.setStreamVolume(row, delayed, 1.28)
+assertEqual(lastWrite, 1, 'the last boost reaches Spotify even when its cached volume is stale')
+
 // A virtual source is untyped in Quickshell (no audio); PulseAudio's source
 // listing is what names it a source.
 const availability = { virtual_mic: true, 'alsa_input.usb': false }
