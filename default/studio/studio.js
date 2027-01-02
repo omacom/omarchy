@@ -704,6 +704,8 @@
     const finishTurn = (chat, stepState, durationMs) => {
       chat.running = false;
       chat.status = '';
+      // An interrupted queue waits for ▶, even after a reload or another successful request.
+      if (ev.type !== 'agent:done' || ev.stopped) chat.paused = Boolean(chat.queue.length);
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
         chat.currentTurn.durationMs = durationMs || (Date.now() - (chat.currentTurn.startedAt || chat.startedAt || Date.now()));
@@ -721,9 +723,7 @@
       }
       for (const [key, chat] of chats) {
         if (!chat.currentTurn || ev.turns.some(t => t.key === key && t.startedAt === chat.startedAt)) continue;
-        // A missed completion is not permission to send another prompt.
         finishTurn(chat, 'done');
-        chat.paused = Boolean(chat.queue.length);
         if (!chat.currentTurn.text) chat.currentTurn.text = '(Ended while disconnected)';
         chat.currentTurn = null;
       }
