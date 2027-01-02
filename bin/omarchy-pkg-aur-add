@@ -9,9 +9,11 @@ for arg in "$@"; do
 done
 
 if omarchy-pkg-missing "$@"; then
-  # With no terminal to ask in, polkit asks instead.
+  # With no terminal to ask in, the dialog asks instead. yay hands its elevator
+  # the bare word pacman, and pkexec would look that up in the caller's PATH,
+  # so this goes through omarchy-sudo-prompt, as omarchy-pkg-aur-install does.
   elevate=()
-  [[ -t 0 ]] || elevate=(--sudo pkexec --sudoflags "")
+  [[ -t 0 ]] || elevate=(--sudo omarchy-sudo-prompt --sudoflags "")
 
   yay "${elevate[@]}" -S --noconfirm --needed -- "$@" || exit 1
 

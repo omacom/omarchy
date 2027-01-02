@@ -130,7 +130,7 @@ function addAccountPlan(userName) {
   var user = String(userName || "")
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(user)) return null
   return {
-    command: ["pkexec", "tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
+    command: ["pkexec", "/usr/bin/tailscale", "login", "--operator=" + user, "--accept-routes", "--timeout=5m"]
   }
 }
 
