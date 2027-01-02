@@ -662,3 +662,87 @@ grep -qx "systemctl --user start bt-agent.service" "$BT_STATE_DIR/bt.log" || fai
 [[ -z $(bt_cli start) ]] || fail "bluetooth start is quiet without --json"
 [[ -z $(bt_cli off) ]] || fail "bluetooth off is quiet without --json"
 pass "bluetooth CLI start/stop manages bluetooth.service, stays quiet without --json, and status does not wake a stopped daemon"
+
+# omarchy restart bluetooth must actually restart bluetoothd: a wedged daemon
+# keeps listing its controller and refusing passkey pairing, and an rfkill
+# unblock alone never clears that. The first power-on after the restart can
+# also fail transiently (HCI reset timeout) and only succeed on a retry.
+restart_stub_bin=$(mktemp -d)
+restart_state_dir=$(mktemp -d)
+restart_log="$restart_state_dir/calls.log"
+: >"$restart_log"
+echo 0 >"$restart_state_dir/power_attempts"
+echo 0 >"$restart_state_dir/powered"
+
+cat >"$restart_stub_bin/rfkill" <<'SH'
+#!/bin/bash
+printf 'rfkill %s\n' "$*" >>"$RESTART_LOG"
+SH
+
+cat >"$restart_stub_bin/sudo" <<'SH'
+#!/bin/bash
+printf 'sudo %s\n' "$*" >>"$RESTART_LOG"
+exec "$@"
+SH
+
+cat >"$restart_stub_bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$RESTART_LOG"
+if [[ $1 == "restart" ]]; then
+  exit "${RESTART_SYSTEMCTL_RC:-0}"
+fi
+exit 0
+SH
+
+cat >"$restart_stub_bin/bluetoothctl" <<'SH'
+#!/bin/bash
+printf 'bluetoothctl %s\n' "$*" >>"$RESTART_LOG"
+case $1 in
+  list)
+    echo "Controller AA:BB:CC:DD:EE:FF test-host [default]"
+    ;;
+  show)
+    if [[ $(cat "$RESTART_STATE_DIR/powered") == "1" ]]; then
+      echo "Powered: yes"
+    else
+      echo "Powered: no"
+    fi
+    ;;
+  power)
+    attempts=$(( $(cat "$RESTART_STATE_DIR/power_attempts") + 1 ))
+    echo "$attempts" >"$RESTART_STATE_DIR/power_attempts"
+    if (( attempts > ${POWER_FAILS:-0} )); then
+      echo 1 >"$RESTART_STATE_DIR/powered"
+    fi
+    ;;
+esac
+SH
+
+cat >"$restart_stub_bin/lsmod" <<'SH'
+#!/bin/bash
+echo "Module                  Size  Used by"
+SH
+
+chmod +x "$restart_stub_bin/rfkill" "$restart_stub_bin/sudo" "$restart_stub_bin/systemctl" "$restart_stub_bin/bluetoothctl" "$restart_stub_bin/lsmod"
+
+if ! PATH="$restart_stub_bin:$PATH" RESTART_LOG="$restart_log" RESTART_STATE_DIR="$restart_state_dir" POWER_FAILS=1 "$ROOT/bin/omarchy-restart-bluetooth" >/dev/null 2>&1; then
+  fail "restart bluetooth recovers when the first power-on fails transiently" "script exited nonzero; calls: $(cat "$restart_log")"
+fi
+
+grep -qx "rfkill unblock bluetooth" "$restart_log" ||
+  fail "restart bluetooth lifts the rfkill block" "$(cat "$restart_log")"
+grep -qx "sudo systemctl restart bluetooth.service" "$restart_log" ||
+  fail "restart bluetooth restarts bluetooth.service" "$(cat "$restart_log")"
+[[ $(grep -c "^bluetoothctl power on$" "$restart_log") == "2" ]] ||
+  fail "restart bluetooth retries power-on after a transient failure" "$(cat "$restart_log")"
+[[ $(cat "$restart_state_dir/powered") == "1" ]] ||
+  fail "restart bluetooth leaves the controller powered on" "$(cat "$restart_log")"
+pass "restart bluetooth restarts the service and retries a transiently failing power-on"
+
+: >"$restart_log"
+if PATH="$restart_stub_bin:$PATH" RESTART_LOG="$restart_log" RESTART_STATE_DIR="$restart_state_dir" POWER_FAILS=0 RESTART_SYSTEMCTL_RC=1 "$ROOT/bin/omarchy-restart-bluetooth" >/dev/null 2>&1; then
+  fail "restart bluetooth exits nonzero when the service restart fails"
+fi
+pass "restart bluetooth exits nonzero when the service restart fails"
+
+rm -rf "$restart_stub_bin" "$restart_state_dir"
