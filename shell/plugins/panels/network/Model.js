@@ -466,11 +466,14 @@ function wifiCredentialValidationError(stderr, tr) {
   }
 }
 
-function networkFailureReason(reason, needsCredentials, reasons, tr) {
+function networkFailureReason(reason, needsCredentials, reasons, tr, isEnterprise) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
   if (needsCredentials && reason === r.NoSecrets) return t("network.passphraseRequired", "Passphrase required")
-  if (needsCredentials && reason === r.WifiAuthTimeout) return t("network.wrongPassword", "Wrong password")
+  // PSK timeouts usually mean a bad passphrase. Enterprise timeouts commonly
+  // mean a slow RADIUS round-trip, so do not call them a wrong password.
+  if (needsCredentials && reason === r.WifiAuthTimeout)
+    return isEnterprise ? t("network.connectionTimedOut", "Connection timed out") : t("network.wrongPassword", "Wrong password")
   if (reason === r.WifiNetworkLost) return t("network.networkLost", "Network lost")
   if (reason === r.WifiClientDisconnected) return t("network.disconnected", "Disconnected")
   if (reason === r.WifiClientFailed) return t("network.connectionFailed", "Connection failed")
@@ -484,7 +487,8 @@ function networkFailureReason(reason, needsCredentials, reasons, tr) {
 // NetworkManager as WifiNetworkLost ("ssid-not-found"), so reprompt there too
 // -- omarchy-network-wifi overwrites the stored PSK on submit. Enterprise
 // profiles are excluded from WifiNetworkLost so out-of-range failures do not
-// prompt to create a new PEAP profile.
+// prompt to create a new PEAP profile. Enterprise timeouts still reprompt so
+// identity/password can be fixed without inventing a second insecure profile.
 function shouldRepromptPassphrase(reason, needsCredentials, reasons, isEnterprise) {
   var r = reasons || {}
   if (!needsCredentials) return false
