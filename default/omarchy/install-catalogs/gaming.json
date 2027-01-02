@@ -36,19 +36,6 @@
     ]
   },
   {
-    "id": "tools",
-    "label": "Gaming Tools",
-    "icon": "󰓅",
-    "iconFont": "",
-    "action": "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-tools",
-    "when": "",
-    "disabled": "omarchy-pkg-present mangohud gamescope gamemode && { ! omarchy-hw-x86 || omarchy-pkg-present lib32-mangohud lib32-gamemode; }",
-    "searchTerms": [
-      "install gaming tools"
-    ],
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  {
     "id": "heroic",
     "label": "Heroic Launcher",
     "icon": "󱓟",
