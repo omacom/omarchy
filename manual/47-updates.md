@@ -44,6 +44,16 @@ A channel decides how fresh your updates are. Most people should stay on stable.
 
 Switch between channels using _Update > Channel_ from the Omarchy menu, or `omarchy channel set <stable|rc|edge|dev>` in the terminal, with `omarchy channel current` to see where you are.
 
+### Updating plugins with Omarchy
+
+Shell plugins you added with `omarchy plugin add` are not part of an update by default. They are third-party code that runs inside your shell, so Omarchy leaves them to you and `omarchy plugin update`. If you'd rather keep them current with everything else, turn it on once:
+
+```
+omarchy-toggle update-plugins on
+```
+
+From then on, `omarchy update` also runs `omarchy plugin update` near the end, before it restarts the shell, so the new plugin code is what comes back up. You still see each plugin's diff and confirm it, unless you run `omarchy update -y`, which approves them. A plugin that fails to update prints a warning, and the rest of the update finishes. Turn it off again with `omarchy-toggle update-plugins off`. To keep a single plugin out of it, use `omarchy plugin hold <id>` (see [shell plugins](46-shell-plugins.md#updating)).
+
 ### Switching kernels
 
 The kernel is the core of Linux, the part that talks to your hardware. Omarchy boots its own `linux-omarchy` kernel, but you can keep others installed next to it, like the stock Arch `linux` kernel or an experimental build you're testing.

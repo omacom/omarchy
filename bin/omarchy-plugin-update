@@ -10,6 +10,8 @@ export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
+# Plugins held with omarchy plugin hold, skipped unless named.
+HELD_DIR="$HOME/.local/state/omarchy/plugins/held"
 ASSUME_YES=0
 UPDATED_ANY=0
 
@@ -146,7 +148,18 @@ if [[ -n $id ]]; then
 else
   for dir in "$PLUGINS_DIR"/*/; do
     [[ -d $dir/.git ]] || continue
-    targets+=("$(basename "$dir")")
+    plugin=$(basename "$dir")
+    # Hold uses the plugin id, which the manifest may set apart from the folder name.
+    held_id=""
+    if [[ -f $dir/manifest.json ]]; then
+      held_id=$(jq -r '.id // empty' "$dir/manifest.json" 2>/dev/null) || held_id=""
+    fi
+    held_id="${held_id:-$plugin}"
+    if valid_plugin_id "$held_id" && [[ -f $HELD_DIR/$held_id ]]; then
+      echo "$held_id is held back; run: omarchy plugin unhold $held_id"
+      continue
+    fi
+    targets+=("$plugin")
   done
   if (( ${#targets[@]} == 0 )); then
     echo "No git-managed plugins installed."
