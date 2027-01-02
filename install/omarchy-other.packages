@@ -13,7 +13,6 @@ vulkan-intel
 vulkan-radeon
 amdsmi
 rocminfo
-rocm-smi-lib
 linux-omarchy-nvidia-open
 nvidia-utils
 linux-omarchy-nvidia-580xx
