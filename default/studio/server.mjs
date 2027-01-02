@@ -332,7 +332,18 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
   if (copied) broadcastList();
 
   const launchAgentProc = spec => {
-    const proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let proc, finishEdit;
+    const failed = err => {
+      finishEdit?.();
+      activeTurns.delete(turn.key);
+      turnEvent('agent:error', turn, { message: `Failed to start ${spec.cmd}: ${err.message}` });
+    };
+    try {
+      if (!isNew) finishEdit = studio.beginEdit?.(targetKey);
+      proc = spawn(spec.cmd, spec.args, { cwd, env: spec.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (err) {
+      return failed(err);
+    }
     turn.proc = proc;
 
     let buf = '';
@@ -461,12 +472,12 @@ function startTurn(targetKey, promptText, isNew, requestedAgent, requestedModel)
 
     proc.on('error', err => {
       errored = true;
-      activeTurns.delete(turn.key);
-      turnEvent('agent:error', turn, { message: `Failed to start ${spec.cmd}: ${err.message}` });
+      failed(err);
     });
 
     proc.on('close', code => {
       if (errored) return;
+      finishEdit?.();
       if (buf.trim()) parseAgentLine(spec.format, buf.trim(), ctx);
       ctx.finishActivities();
 
@@ -923,6 +934,7 @@ const shellServer = http.createServer(async (req, res) => {
 //   deferNew                        open a new item only once its turn is over
 //   list()                          every item, with its undoDepth, for the page
 //   prepareTurn(slug)               { dir, copied } to run the agent in, or { error }
+//   beginEdit(slug)                 optional, returns a function to finish the edit on any exit
 //   buildPrompt(key, prompt, isFirstTurn, isNew)
 //   undo(slug)
 //   env, bootstrap(), route(req, res, url), frameOrigin, close()   optional extras

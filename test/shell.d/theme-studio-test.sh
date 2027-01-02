@@ -34,7 +34,10 @@ if [[ $* == *"Create a new Omarchy theme"* ]]; then
   printf 'mode = "dark"\naccent = "#112233"\n' >"$HOME/.config/omarchy/themes/made/colors.toml"
   sleep 60
 else
+  if [[ $* == *"fail before editing"* ]]; then exit 1; fi
   sed -i 's/^accent = .*/accent = "#445566"/' colors.toml
+  if [[ $* == *"fail after editing"* ]]; then exit 1; fi
+  if [[ $* == *"warmer"* ]]; then cd "$HOME" && touch away; fi
   until [[ -e $HOME/finish ]]; do sleep 0.05; done
 fi
 echo '{"type":"result","result":"Done"}'
@@ -164,6 +167,13 @@ try {
   assert.equal(intros(), '2-garden.mp4');
   assert.equal(colors(), before);
   assert.equal(fs.readFileSync(path.join(theme, '.git/HEAD'), 'utf8'), 'kept');
+
+  const ask = prompt => request('POST', '/api/vibe', { theme: 'tea-house', prompt, agent: 'claude' });
+  await ask('fail after editing');
+  await until(() => colors().includes('#445566'));
+  await until(async () => (await ask('fail before editing')).status === 200);
+  await until(async () => (await undone()).status === 200);
+  assert.equal(colors(), before, 'one Undo reaches the partial edit through a failed retry');
 
   // A theme from a git repo may not lead to pictures elsewhere.
   const elsewhere = path.join(process.env.HOME, 'Pictures');
@@ -350,11 +360,25 @@ blur = true
   assert.equal(fs.readFileSync(path.join(applied, 'intros/1-shore.mp4'), 'utf8'), '2-shore');
   fs.rmSync(full, { recursive: true });
 
-  await request('POST', '/api/vibe', { theme: 'tea-house', prompt: 'calmer', agent: 'claude' });
+  await ask('calmer');
   assert.equal((await change('set', { key: 'colors.accent', value: '#abcdef' })).status, 400, 'the agent has the theme to itself');
   fs.writeFileSync(path.join(process.env.HOME, 'finish'), '');
   await until(async () => (await change('set', { key: 'colors.red', value: '#aa0000' })).status === 200);
   assert.match(colors(), /^accent = "#445566"$/m);
+
+  // A turn can outlive its theme. Its copy must not join a new installation's history.
+  fs.unlinkSync(path.join(process.env.HOME, 'finish'));
+  assert.equal((await ask('warmer')).status, 200);
+  // Release the agent's working directory so the filesystem can reuse its inode.
+  await until(() => fs.existsSync(path.join(process.env.HOME, 'away')));
+  fs.rmSync(theme, { recursive: true });
+  assert.ok(!(await state()).some(t => t.name === 'tea-house'));
+  fs.mkdirSync(theme);
+  fs.writeFileSync(path.join(theme, 'colors.toml'), before);
+  fs.writeFileSync(path.join(process.env.HOME, 'finish'), '');
+  await until(async () => (await change('set', { key: 'colors.accent', value: '#123456' })).status === 200);
+  assert.equal((await undone()).status, 200);
+  assert.equal((await undone()).status, 404, 'the old turn cannot be undone on the new theme');
 
   // A new theme shows up, and is the turn's, while the agent is still working on it.
   await request('POST', '/api/vibe', { newTheme: true, prompt: 'fog', agent: 'claude' });
