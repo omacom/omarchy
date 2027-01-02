@@ -372,7 +372,8 @@ def keybinding_descriptions(root):
     found = set()
     for path in sorted((root / "default/hypr/bindings").rglob("*.lua")):
         source = path.read_text(encoding="utf-8")
-        source = re.sub(r"--[^\n]*", "", source)
+        # Keep quoted strings intact: a command flag like --start is not a Lua comment.
+        source = re.sub(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|--[^\n]*""", r"\1", source)
         for match in BIND_CALL.finditer(source):
             args = lua_call_args(source, match.end() - 1)
             if match.group(1) == "hl.bind":
