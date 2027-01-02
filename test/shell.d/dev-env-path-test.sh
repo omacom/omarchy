@@ -169,6 +169,53 @@ esc_sq() {
 shims_dir="${MISE_SHIMS_DIR:-${XDG_DATA_HOME:+$XDG_DATA_HOME/mise/shims}}"
 shims_dir="${shims_dir:-$OMARCHY_TEST_MISE_TOOL_BIN}"
 if [[ $1 == "activate" ]]; then
+  cnf_auto_install=1
+  cfg_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+  cfg_dir="${cfg_dir/#\~\//$HOME/}"
+  sys_dir="${MISE_SYSTEM_CONFIG_DIR:-}"
+  sys_dir="${sys_dir/#\~\//$HOME/}"
+  global_cfg="${MISE_GLOBAL_CONFIG_FILE:-}"
+  global_cfg="${global_cfg/#\~\//$HOME/}"
+  cfg_files=()
+  if [[ -n ${MISE_CONFIG_FILE:-} ]]; then
+    cfg_files+=("${MISE_CONFIG_FILE/#\~\//$HOME/}")
+  elif [[ -n $global_cfg ]]; then
+    cfg_files+=("$global_cfg")
+  else
+    cfg_files+=(
+      "$cfg_dir/config.toml"
+      "$cfg_dir/config.local.toml"
+      "$cfg_dir/mise.toml"
+      "$cfg_dir/mise.local.toml"
+    )
+    if [[ -d $cfg_dir/conf.d ]]; then
+      shopt -s nullglob
+      cfg_files+=("$cfg_dir/conf.d"/*.toml)
+      shopt -u nullglob
+    fi
+    if [[ -f $cfg_dir/miserc.toml ]] && grep -q 'env = \["prod"\]' "$cfg_dir/miserc.toml"; then
+      cfg_files+=("$cfg_dir/config.prod.toml")
+    fi
+    if [[ -n ${MISE_ENV:-} ]]; then
+      IFS=, read -ra envs <<<"$MISE_ENV"
+      for env_name in "${envs[@]}"; do
+        cfg_files+=("$cfg_dir/config.${env_name}.toml")
+      done
+    fi
+  fi
+  if [[ -n $sys_dir && -d $sys_dir ]]; then
+    shopt -s nullglob
+    cfg_files+=("$sys_dir"/*.toml)
+    if [[ -d $sys_dir/conf.d ]]; then
+      cfg_files+=("$sys_dir/conf.d"/*.toml)
+    fi
+    shopt -u nullglob
+  fi
+  for cfg_file in "${cfg_files[@]}"; do
+    if [[ -f $cfg_file ]] && grep -q 'not_found_auto_install = false' "$cfg_file"; then
+      cnf_auto_install=0
+    fi
+  done
   printf 'export __MISE_ORIG_PATH=%s\n' "$(esc_sq "$PATH")"
   if [[ :$PATH: == *":$shims_dir:"* ]]; then
     if [[ $PATH == "$shims_dir":* || $PATH == "$shims_dir" ]]; then
@@ -194,6 +241,14 @@ else
 fi
 _mise_hook --force
 EOF
+  if (( cnf_auto_install )); then
+    cat <<'EOF'
+if [ -n "$(declare -f command_not_found_handle)" ]; then
+  :
+fi
+command_not_found_handle() { return 127; }
+EOF
+  fi
 elif [[ $1 == "hook-env" ]]; then
   if [[ -n ${OMARCHY_TEST_MISE_HOOK_PREPEND-1} ]]; then
     if [[ :$PATH: != *":$OMARCHY_TEST_MISE_TOOL_BIN:"* ]]; then
@@ -352,6 +407,192 @@ sq_shims_hit=$(HOME="$home" XDG_CACHE_HOME="$sq_cache" XDG_DATA_HOME="$sq_data_h
   fail "cached mise init with single quote and space in MISE_SHIMS_DIR hits cache" "$(<"$init_calls")"
 [[ $sq_shims_hit == "$home/.local/state/omarchy/agent-accounts/bin:$sq_shims_dir:$sq_caller_bin:$init_bin:/usr/bin" ]] ||
   fail "cached mise init deduplicates single-quoted MISE_SHIMS_DIR on PATH" "$sq_shims_hit"
+
+# Mise global config invalidation: conf.d/*.toml, config.local.toml, mise.toml, mise.local.toml,
+# miserc.toml, MISE_SYSTEM_CONFIG_DIR, MISE_CONFIG_DIR, MISE_GLOBAL_CONFIG_FILE (including ~/),
+# MISE_ENV bypass, and shopt/variable hygiene.
+mise_cfg_home="$tmpdir/mise-cfg-home"
+mise_cfg_cache="$tmpdir/mise-cfg-cache"
+mise_sys_dir="$tmpdir/mise-sys-cfg"
+mkdir -p "$mise_cfg_home/.config/mise/conf.d" "$mise_sys_dir/conf.d"
+: >"$mise_cfg_home/.config/mise/config.toml"
+
+run_mise_cfg() {
+  HOME="$mise_cfg_home" XDG_CACHE_HOME="$mise_cfg_cache" MISE_SYSTEM_CONFIG_DIR="$mise_sys_dir" \
+    OMARCHY_PATH="$ROOT" OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+    OMARCHY_TEST_MISE_HOOK_PREPEND="" OMARCHY_TEST_INIT_CALLS="$init_calls" \
+    PATH="$init_bin:/usr/bin" \
+    "$@" \
+    bash --norc -c '
+      source "$OMARCHY_PATH/default/bash/init"
+      cnf=no; declare -F command_not_found_handle >/dev/null && cnf=yes
+      printf "%s\n" "$cnf"
+    ' 2>/dev/null
+}
+
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] || fail "baseline empty config.toml defines command_not_found_handle"
+grep -q '^mise activate bash$' "$init_calls" || fail "baseline empty config.toml populates mise cache"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] || fail "warm cache hit preserves command_not_found_handle"
+! grep -q '^mise activate' "$init_calls" || fail "unchanged mise config hits cache" "$(<"$init_calls")"
+
+# Adding, updating, and removing conf.d/no-cnf.toml invalidates cached mise.bash
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/.config/mise/conf.d/no-cnf.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "no" ]] || fail "adding conf.d/no-cnf.toml invalidates cached mise.bash"
+grep -q '^mise activate bash$' "$init_calls" || fail "adding conf.d/no-cnf.toml re-runs mise activate"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "no" ]] || fail "cached conf.d/no-cnf.toml keeps command_not_found_handle disabled"
+! grep -q '^mise activate' "$init_calls" || fail "unchanged conf.d/no-cnf.toml hits cache" "$(<"$init_calls")"
+printf '[settings]\nnot_found_auto_install = true\n' >"$mise_cfg_home/.config/mise/conf.d/no-cnf.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] || fail "editing conf.d/no-cnf.toml invalidates cached mise.bash"
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/.config/mise/conf.d/no-cnf.toml"
+[[ $(run_mise_cfg) == "no" ]] || fail "re-disabling via conf.d/no-cnf.toml invalidates cached mise.bash"
+rm -f "$mise_cfg_home/.config/mise/conf.d/no-cnf.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] || fail "removing conf.d/no-cnf.toml invalidates cached mise.bash"
+grep -q '^mise activate bash$' "$init_calls" || fail "removing conf.d/no-cnf.toml re-runs mise activate"
+
+# Adding, updating, and removing config.local.toml and mise.toml invalidates cached mise.bash
+for cfg_rel in config.local.toml mise.toml mise.local.toml; do
+  printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/.config/mise/$cfg_rel"
+  : >"$init_calls"
+  [[ $(run_mise_cfg) == "no" ]] || fail "adding $cfg_rel invalidates cached mise.bash"
+  grep -q '^mise activate bash$' "$init_calls" || fail "adding $cfg_rel re-runs mise activate"
+  rm -f "$mise_cfg_home/.config/mise/$cfg_rel"
+  : >"$init_calls"
+  [[ $(run_mise_cfg) == "yes" ]] || fail "removing $cfg_rel invalidates cached mise.bash"
+  grep -q '^mise activate bash$' "$init_calls" || fail "removing $cfg_rel re-runs mise activate"
+done
+
+# MISE_CONFIG_DIR and MISE_GLOBAL_CONFIG_FILE overrides do not serve stale default cache
+alt_mise_dir="$tmpdir/alt-mise-cfg"
+mkdir -p "$alt_mise_dir"
+printf '[settings]\nnot_found_auto_install = false\n' >"$alt_mise_dir/config.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_CONFIG_DIR="$alt_mise_dir") == "no" ]] ||
+  fail "MISE_CONFIG_DIR override does not serve stale default mise.bash"
+grep -q '^mise activate bash$' "$init_calls" || fail "MISE_CONFIG_DIR override re-runs mise activate"
+
+# miserc.toml activating config.prod.toml without MISE_ENV invalidates cached mise.bash
+[[ $(run_mise_cfg) == "yes" ]] || fail "repopulating default cache before miserc.toml test succeeds"
+printf 'env = ["prod"]\n' >"$mise_cfg_home/.config/mise/miserc.toml"
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/.config/mise/config.prod.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "no" ]] ||
+  fail "miserc.toml activating config.prod.toml invalidates cached mise.bash"
+grep -q '^mise activate bash$' "$init_calls" || fail "miserc.toml re-runs mise activate"
+printf '[settings]\nnot_found_auto_install = true\n' >"$mise_cfg_home/.config/mise/config.prod.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] ||
+  fail "editing config.prod.toml referenced by miserc.toml invalidates cached mise.bash"
+rm -f "$mise_cfg_home/.config/mise/miserc.toml" "$mise_cfg_home/.config/mise/config.prod.toml"
+
+# MISE_SYSTEM_CONFIG_DIR (including conf.d/*.toml and alongside MISE_GLOBAL_CONFIG_FILE) invalidates cache
+[[ $(run_mise_cfg) == "yes" ]] || fail "repopulating default cache before MISE_SYSTEM_CONFIG_DIR test succeeds"
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_sys_dir/conf.d/omarchy.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "no" ]] ||
+  fail "adding MISE_SYSTEM_CONFIG_DIR/conf.d/omarchy.toml invalidates cached mise.bash"
+grep -q '^mise activate bash$' "$init_calls" || fail "system conf.d addition re-runs mise activate"
+rm -f "$mise_sys_dir/conf.d/omarchy.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] ||
+  fail "removing MISE_SYSTEM_CONFIG_DIR/conf.d/omarchy.toml invalidates cached mise.bash"
+
+# Leading ~/ in MISE_CONFIG_DIR, MISE_GLOBAL_CONFIG_FILE, and MISE_SYSTEM_CONFIG_DIR is normalized
+mkdir -p "$mise_cfg_home/tilde-mise" "$mise_cfg_home/tilde-sys/conf.d"
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/tilde-mise/config.toml"
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_CONFIG_DIR="~/tilde-mise") == "no" ]] ||
+  fail "leading ~/ in MISE_CONFIG_DIR is normalized and fingerprinted"
+printf '[settings]\nnot_found_auto_install = true\n' >"$mise_cfg_home/tilde-mise/config.toml"
+[[ $(run_mise_cfg env MISE_CONFIG_DIR="~/tilde-mise") == "yes" ]] ||
+  fail "editing ~/tilde-mise/config.toml invalidates cached mise.bash"
+
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/tilde-global.toml"
+[[ $(run_mise_cfg env MISE_GLOBAL_CONFIG_FILE="~/tilde-global.toml") == "no" ]] ||
+  fail "leading ~/ in MISE_GLOBAL_CONFIG_FILE is normalized and fingerprinted"
+printf '[settings]\nnot_found_auto_install = true\n' >"$mise_cfg_home/tilde-global.toml"
+[[ $(run_mise_cfg env MISE_GLOBAL_CONFIG_FILE="~/tilde-global.toml") == "yes" ]] ||
+  fail "editing ~/tilde-global.toml invalidates cached mise.bash"
+
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/tilde-sys/conf.d/sys.toml"
+[[ $(run_mise_cfg env MISE_GLOBAL_CONFIG_FILE="~/tilde-global.toml" MISE_SYSTEM_CONFIG_DIR="~/tilde-sys") == "no" ]] ||
+  fail "leading ~/ in MISE_SYSTEM_CONFIG_DIR is fingerprinted alongside MISE_GLOBAL_CONFIG_FILE"
+rm -f "$mise_cfg_home/tilde-sys/conf.d/sys.toml"
+[[ $(run_mise_cfg env MISE_GLOBAL_CONFIG_FILE="~/tilde-global.toml" MISE_SYSTEM_CONFIG_DIR="~/tilde-sys") == "yes" ]] ||
+  fail "removing file from ~/tilde-sys/conf.d invalidates cached mise.bash"
+
+alt_global_file="$tmpdir/alt-global.toml"
+printf '[settings]\nnot_found_auto_install = false\n' >"$alt_global_file"
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_GLOBAL_CONFIG_FILE="$alt_global_file") == "no" ]] ||
+  fail "MISE_GLOBAL_CONFIG_FILE override does not serve stale default mise.bash"
+grep -q '^mise activate bash$' "$init_calls" || fail "MISE_GLOBAL_CONFIG_FILE override re-runs mise activate"
+printf '[settings]\nnot_found_auto_install = true\n' >"$alt_global_file"
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_GLOBAL_CONFIG_FILE="$alt_global_file") == "yes" ]] ||
+  fail "editing MISE_GLOBAL_CONFIG_FILE invalidates cached mise.bash"
+
+# Repopulate default cache with config.prod.toml present before testing MISE_ENV and MISE_CONFIG_FILE bypass
+printf '[settings]\nnot_found_auto_install = false\n' >"$mise_cfg_home/.config/mise/config.prod.toml"
+[[ $(run_mise_cfg) == "yes" ]] || fail "repopulating default mise cache succeeds"
+
+# MISE_ENV=prod (and comma-separated MISE_ENV) bypasses cache without poisoning default cache
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_ENV=prod) == "no" ]] ||
+  fail "MISE_ENV=prod bypasses default cache and reflects config.prod.toml"
+grep -q '^mise activate bash$' "$init_calls" || fail "MISE_ENV=prod runs mise activate directly"
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_ENV=dev,prod) == "no" ]] ||
+  fail "comma-separated MISE_ENV bypasses default cache and reflects config.prod.toml"
+grep -q '^mise activate bash$' "$init_calls" || fail "comma-separated MISE_ENV runs mise activate directly"
+
+# MISE_CONFIG_FILE also bypasses default cache without poisoning it
+printf '[settings]\nnot_found_auto_install = false\n' >"$alt_global_file"
+: >"$init_calls"
+[[ $(run_mise_cfg env MISE_CONFIG_FILE="$alt_global_file") == "no" ]] ||
+  fail "MISE_CONFIG_FILE bypasses default cache"
+grep -q '^mise activate bash$' "$init_calls" || fail "MISE_CONFIG_FILE runs mise activate directly"
+
+: >"$init_calls"
+[[ $(run_mise_cfg) == "yes" ]] || fail "default shell after MISE_ENV/MISE_CONFIG_FILE still sees default cache"
+! grep -q '^mise activate' "$init_calls" ||
+  fail "MISE_ENV and MISE_CONFIG_FILE do not poison the default mise cache" "$(<"$init_calls")"
+rm -f "$mise_cfg_home/.config/mise/config.prod.toml"
+
+# Sourcing default/bash/init preserves nullglob/failglob shopts and cleans up internal variables
+hygiene_off=$(HOME="$mise_cfg_home" XDG_CACHE_HOME="$mise_cfg_cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_MISE_HOOK_PREPEND="" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$init_bin:/usr/bin" \
+  bash --norc -ic '
+    shopt -u nullglob failglob
+    source "$OMARCHY_PATH/default/bash/init"
+    ng=off; shopt -q nullglob && ng=on
+    fg=off; shopt -q failglob && fg=on
+    leaked=$(compgen -v _omarchy_ || true)
+    printf "%s:%s:%s\n" "$ng" "$fg" "$leaked"
+  ' 2>/dev/null)
+[[ $hygiene_off == "off:off:" ]] ||
+  fail "default/bash/init leaves nullglob/failglob off and leaks no _omarchy_ variables" "$hygiene_off"
+
+hygiene_on=$(HOME="$mise_cfg_home" XDG_CACHE_HOME="$mise_cfg_cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" OMARCHY_TEST_MISE_HOOK_PREPEND="" \
+  OMARCHY_TEST_INIT_CALLS="$init_calls" PATH="$init_bin:/usr/bin" \
+  bash --norc -ic '
+    shopt -s nullglob failglob
+    source "$OMARCHY_PATH/default/bash/init"
+    ng=off; shopt -q nullglob && ng=on
+    fg=off; shopt -q failglob && fg=on
+    leaked=$(compgen -v _omarchy_ || true)
+    printf "%s:%s:%s\n" "$ng" "$fg" "$leaked"
+  ' 2>/dev/null)
+[[ $hygiene_on == "on:on:" ]] ||
+  fail "default/bash/init preserves pre-enabled nullglob/failglob and leaks no _omarchy_ variables" "$hygiene_on"
+pass "mise cache invalidates on conf.d, local/mise configs, and MISE_CONFIG_DIR/MISE_GLOBAL_CONFIG_FILE, bypasses on MISE_ENV, and preserves shell hygiene"
 
 # Verify PS0/preexec/precmd timing uses EPOCHREALTIME (dot or comma decimal) without calling starship time
 : >"$init_calls"

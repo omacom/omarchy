@@ -44,6 +44,7 @@ _omarchy_mise_has_local_config() {
   local dir="${PWD:-}"
   dir="${dir%/}"
   local cfg_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+  cfg_dir="${cfg_dir/#\~\//$HOME/}"
   cfg_dir="${cfg_dir%/}"
   while true; do
     if [[ ${dir:-/} != "${cfg_dir:-/}" ]]; then
@@ -234,7 +235,10 @@ _omarchy_source_cached_init() {
 
 _omarchy_init_paths=()
 _omarchy_mise=""
-_omarchy_mise_cfg=""
+_omarchy_mise_cfg_dir=""
+_omarchy_mise_sys_dir=""
+_omarchy_mise_global_cfg=""
+_omarchy_mise_cfgs=()
 _omarchy_mise_bypass=0
 _omarchy_starship=""
 _omarchy_starship_cfg=""
@@ -242,15 +246,71 @@ _omarchy_starship_cfg_raw=""
 _omarchy_zoxide=""
 _omarchy_mise=${ type -P mise || true; }
 if [[ -n $_omarchy_mise ]]; then
-  if [[ -n ${__MISE_DIFF:-} || -n ${__MISE_ORIG_PATH:-} || ${PATH:-} == *$'\n'* ]] || _omarchy_mise_has_local_config; then
+  if [[ -n ${__MISE_DIFF:-} || -n ${__MISE_ORIG_PATH:-} || -n ${MISE_ENV:-} || -n ${MISE_CONFIG_FILE:-} || ${PATH:-} == *$'\n'* ]] || _omarchy_mise_has_local_config; then
     _omarchy_mise_bypass=1
   else
     _omarchy_init_paths+=("$_omarchy_mise")
-    _omarchy_mise_cfg="${MISE_GLOBAL_CONFIG_FILE:-${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml}"
-    if [[ -e $_omarchy_mise_cfg ]]; then
-      _omarchy_init_paths+=("$_omarchy_mise_cfg")
-    else
-      _omarchy_mise_cfg=""
+    _omarchy_mise_cfg_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+    _omarchy_mise_cfg_dir="${_omarchy_mise_cfg_dir/#\~\//$HOME/}"
+    _omarchy_mise_sys_dir="${MISE_SYSTEM_CONFIG_DIR:-/etc/mise}"
+    _omarchy_mise_sys_dir="${_omarchy_mise_sys_dir/#\~\//$HOME/}"
+    _omarchy_mise_global_cfg="${MISE_GLOBAL_CONFIG_FILE:-}"
+    _omarchy_mise_global_cfg="${_omarchy_mise_global_cfg/#\~\//$HOME/}"
+    if [[ -n $_omarchy_mise_global_cfg ]]; then
+      if [[ -e $_omarchy_mise_global_cfg ]]; then
+        _omarchy_mise_cfgs+=("$_omarchy_mise_global_cfg")
+      fi
+    fi
+    if [[ ( -z $_omarchy_mise_global_cfg && -d $_omarchy_mise_cfg_dir ) || -d $_omarchy_mise_sys_dir ]]; then
+      if shopt -q nullglob; then
+        _omarchy_nullglob=1
+      else
+        _omarchy_nullglob=0
+        shopt -s nullglob
+      fi
+      if shopt -q failglob; then
+        _omarchy_failglob=1
+        shopt -u failglob
+      else
+        _omarchy_failglob=0
+      fi
+      if [[ -z $_omarchy_mise_global_cfg && -d $_omarchy_mise_cfg_dir ]]; then
+        for _omarchy_mise_f in "$_omarchy_mise_cfg_dir"/*.toml; do
+          if [[ -e $_omarchy_mise_f ]]; then
+            _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+          fi
+        done
+        if [[ -d $_omarchy_mise_cfg_dir/conf.d ]]; then
+          for _omarchy_mise_f in "$_omarchy_mise_cfg_dir/conf.d"/*.toml; do
+            if [[ -e $_omarchy_mise_f ]]; then
+              _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+            fi
+          done
+        fi
+      fi
+      if [[ -d $_omarchy_mise_sys_dir ]]; then
+        for _omarchy_mise_f in "$_omarchy_mise_sys_dir"/*.toml; do
+          if [[ -e $_omarchy_mise_f ]]; then
+            _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+          fi
+        done
+        if [[ -d $_omarchy_mise_sys_dir/conf.d ]]; then
+          for _omarchy_mise_f in "$_omarchy_mise_sys_dir/conf.d"/*.toml; do
+            if [[ -e $_omarchy_mise_f ]]; then
+              _omarchy_mise_cfgs+=("$_omarchy_mise_f")
+            fi
+          done
+        fi
+      fi
+      if (( ! _omarchy_nullglob )); then
+        shopt -u nullglob
+      fi
+      if (( _omarchy_failglob )); then
+        shopt -s failglob
+      fi
+    fi
+    if (( ${#_omarchy_mise_cfgs[@]} > 0 )); then
+      _omarchy_init_paths+=("${_omarchy_mise_cfgs[@]}")
     fi
   fi
 fi
@@ -277,26 +337,31 @@ _omarchy_starship_cfg_stamp="none"
 _omarchy_zoxide_stamp=""
 if (( ${#_omarchy_init_paths[@]} > 0 )); then
   mapfile -t _omarchy_init_stamps <<< "${ stat -Lc '%d:%i:%s:%y' "${_omarchy_init_paths[@]}" 2>/dev/null || true; }"
-  _omarchy_stamp_idx=0
-  if [[ -n $_omarchy_mise ]] && (( ! _omarchy_mise_bypass )); then
-    _omarchy_mise_bin_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
-    (( ++_omarchy_stamp_idx ))
-    if [[ -n $_omarchy_mise_cfg ]]; then
-      _omarchy_mise_cfg_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+  if (( ${#_omarchy_init_stamps[@]} == ${#_omarchy_init_paths[@]} )) && [[ -n ${_omarchy_init_stamps[0]:-} ]]; then
+    _omarchy_stamp_idx=0
+    if [[ -n $_omarchy_mise ]] && (( ! _omarchy_mise_bypass )); then
+      _omarchy_mise_bin_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+      (( ++_omarchy_stamp_idx ))
+      if (( ${#_omarchy_mise_cfgs[@]} > 0 )); then
+        _omarchy_mise_cfg_stamp=""
+        for _omarchy_mise_f in "${_omarchy_mise_cfgs[@]}"; do
+          _omarchy_mise_cfg_stamp+="${_omarchy_mise_cfg_stamp:+|}${_omarchy_mise_f}=${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+          (( ++_omarchy_stamp_idx ))
+        done
+      fi
+    fi
+    if [[ -n $_omarchy_starship ]]; then
+      _omarchy_starship_bin_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+      (( ++_omarchy_stamp_idx ))
+      if [[ -n $_omarchy_starship_cfg ]]; then
+        _omarchy_starship_cfg_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
+        (( ++_omarchy_stamp_idx ))
+      fi
+    fi
+    if [[ -n $_omarchy_zoxide ]]; then
+      _omarchy_zoxide_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
       (( ++_omarchy_stamp_idx ))
     fi
-  fi
-  if [[ -n $_omarchy_starship ]]; then
-    _omarchy_starship_bin_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
-    (( ++_omarchy_stamp_idx ))
-    if [[ -n $_omarchy_starship_cfg ]]; then
-      _omarchy_starship_cfg_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
-      (( ++_omarchy_stamp_idx ))
-    fi
-  fi
-  if [[ -n $_omarchy_zoxide ]]; then
-    _omarchy_zoxide_stamp="${_omarchy_init_stamps[$_omarchy_stamp_idx]:-}"
-    (( ++_omarchy_stamp_idx ))
   fi
 fi
 
@@ -308,7 +373,7 @@ if [[ -n $_omarchy_mise ]]; then
     fi
     unset _omarchy_mise_init
   else
-    _omarchy_mise_stamp="${_omarchy_mise_bin_stamp:+${_omarchy_mise_bin_stamp}:${_omarchy_mise_cfg_stamp}:${MISE_DATA_DIR:-}:${XDG_DATA_HOME:-}:${MISE_SHIMS_DIR:-}:${MISE_ACTIVATE_SHIMS:-}:${MISE_NOT_FOUND_AUTO_INSTALL:-}:v2}"
+    _omarchy_mise_stamp="${_omarchy_mise_bin_stamp:+${_omarchy_mise_bin_stamp}:${_omarchy_mise_cfg_stamp}:${_omarchy_mise_cfg_dir}:${_omarchy_mise_sys_dir}:${_omarchy_mise_global_cfg}:${MISE_DATA_DIR:-}:${XDG_DATA_HOME:-}:${MISE_SHIMS_DIR:-}:${MISE_ACTIVATE_SHIMS:-}:${MISE_NOT_FOUND_AUTO_INSTALL:-}:v3}"
     _omarchy_source_cached_init mise "$_omarchy_mise" "$_omarchy_mise_stamp" _omarchy_transform_mise_init activate bash
     _omarchy_prioritize_agent_accounts_path
   fi
@@ -346,7 +411,9 @@ if [[ -n $_omarchy_zoxide_after ]]; then
 fi
 
 unset _omarchy_init_paths _omarchy_init_stamps _omarchy_stamp_idx \
-  _omarchy_mise _omarchy_mise_cfg _omarchy_mise_bypass _omarchy_mise_bin_stamp _omarchy_mise_cfg_stamp _omarchy_mise_stamp \
+  _omarchy_mise _omarchy_mise_cfg_dir _omarchy_mise_sys_dir _omarchy_mise_global_cfg _omarchy_mise_cfgs _omarchy_mise_f _omarchy_mise_bypass \
+  _omarchy_mise_bin_stamp _omarchy_mise_cfg_stamp _omarchy_mise_stamp \
+  _omarchy_nullglob _omarchy_failglob \
   _omarchy_starship _omarchy_starship_after _omarchy_starship_cfg _omarchy_starship_cfg_raw _omarchy_starship_cfg_after \
   _omarchy_starship_bin_stamp _omarchy_starship_cfg_stamp _omarchy_starship_stamp \
   _omarchy_zoxide _omarchy_zoxide_after _omarchy_zoxide_stamp
