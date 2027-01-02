@@ -1090,6 +1090,9 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
+  "install.ai.desktop.afk": {
+    "label": "AFK"
+  },
   "install.ai.desktop.amp": {
     "label": "Amp"
   },
