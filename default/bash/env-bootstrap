@@ -110,9 +110,14 @@ fi
 export PATH
 
 # SSH_AUTH_SOCK comes from ~/.config/environment.d, which only the graphical
-# session reads. Point SSH logins at the TPM agent too, unless they forwarded
-# an agent of their own.
-if [ -z "${SSH_AUTH_SOCK:-}" ] && [ -S "${XDG_RUNTIME_DIR:-}/ssh-tpm-agent.sock" ]; then
-  export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+# session reads: sshd builds an SSH login's environment itself, so the login
+# inherits none of the user manager's values. Point SSH logins at the user's
+# agent too, unless they forwarded an agent of their own.
+if [ -z "${SSH_AUTH_SOCK:-}" ]; then
+  if [ -S "${XDG_RUNTIME_DIR:-}/ssh-tpm-agent.sock" ]; then
+    export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-tpm-agent.sock"
+  elif [ -S "${XDG_RUNTIME_DIR:-}/omarchy-ssh-agent/ssh-agent" ]; then
+    export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/omarchy-ssh-agent/ssh-agent"
+  fi
 fi
 _OMARCHY_ENV_BOOTSTRAPPED=1

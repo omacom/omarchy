@@ -16,6 +16,8 @@ export DCONF_STATE="$test_tmp/dconf-state"
 # omarchy-theme-color stands in for the Go core: every theme here is dark.
 printf '#!/bin/bash\necho dark\n' >"$stubs/omarchy-theme-color"
 # dconf and gsettings share one state file, like the real user database.
+# The gsettings stub parses booleans the way real gsettings does: GVariant
+# boolean text accepts only true/false, so 0/1 are rejected.
 cat >"$stubs/dconf" <<'SH'
 #!/bin/bash
 if [[ $1 == read && -f $DCONF_STATE ]]; then
@@ -25,7 +27,13 @@ SH
 cat >"$stubs/gsettings" <<'SH'
 #!/bin/bash
 if [[ $1 == set ]]; then
-  printf '%s' "${@: -1}" >"$DCONF_STATE"
+  case "${@: -1}" in
+    true | false) printf '%s' "${@: -1}" >"$DCONF_STATE" ;;
+    *)
+      echo "can not parse as value of type 'b': ${@: -1}" >&2
+      exit 1
+      ;;
+  esac
 fi
 SH
 chmod +x "$stubs/omarchy-theme-color" "$stubs/dconf" "$stubs/gsettings"
@@ -76,6 +84,18 @@ bash "$leaf"
 [[ $(cat "$DCONF_STATE" 2>/dev/null) == false ]] || fail "a settings.ini choice is mirrored into dconf for the portal" "$(cat "$DCONF_STATE" 2>/dev/null)"
 grep -Fxq 'gtk-enable-primary-paste=false' <(settings gtk-3.0) || fail "a settings.ini choice is preserved" "$(settings gtk-3.0)"
 pass "first run mirrors a settings.ini paste choice into dconf for GTK 4"
+
+# The INI reader also accepts 0/1, which GVariant boolean text rejects: the
+# mirror must normalize them or gsettings refuses the write silently.
+for pair in 0:false 1:true; do
+  reset
+  mkdir -p "$XDG_CONFIG_HOME/gtk-4.0"
+  printf '%s\n' '[Settings]' "gtk-enable-primary-paste=${pair%%:*}" >"$XDG_CONFIG_HOME/gtk-4.0/settings.ini"
+  bash "$leaf"
+  [[ $(cat "$DCONF_STATE" 2>/dev/null) == "${pair##*:}" ]] ||
+    fail "a settings.ini ${pair%%:*} choice is mirrored into dconf as ${pair##*:}" "$(cat "$DCONF_STATE" 2>/dev/null)"
+done
+pass "first run normalizes 0/1 settings.ini paste choices for the dconf mirror"
 
 # A choice in dconf is left alone, and nothing is seeded into settings.ini.
 reset

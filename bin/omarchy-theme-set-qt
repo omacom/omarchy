@@ -6,11 +6,8 @@
 set -euo pipefail
 
 # qt6ct reads the palette generated into the active Omarchy theme and takes the
-# icon theme from its config. Re-assert the palette path and custom-palette flag
-# alongside the icon theme: clicking Apply in the qt6ct dialog repoints
-# color_scheme_path at a user preset, and without this a later theme switch
-# would update qt6ct.colors while Qt apps still read the stale preset. Write
-# through dotfiles symlinks so a theme switch keeps user configuration intact.
+# icon theme from its config. Change only that key and write through dotfiles
+# symlinks so a theme switch keeps user configuration intact.
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/qt6ct.conf"
 
 if [[ ! -e $CONFIG && ! -L $CONFIG ]]; then
@@ -18,29 +15,37 @@ if [[ ! -e $CONFIG && ! -L $CONFIG ]]; then
 fi
 [[ -f $CONFIG ]] || exit 0
 
+# The seeded color_scheme_path names a *.conf inside qt6ct's own color-scheme
+# directory, so the qt6ct dialog lists the Omarchy palette and keeps it
+# selected: clicking Apply in the dialog no longer repoints the config at
+# another preset. The file is a symlink into the staged theme, whose atomic
+# swap retints Qt apps on every switch without rewriting the user's config.
+# Create the link only where nothing exists and the staged palette does: a
+# palette the user saved at that path is theirs, and a theme without
+# colors.toml has nothing to point at. Best-effort: a read-only config dir
+# must not fail the theme switch.
+palette="$HOME/.local/state/omarchy/current/theme/qt6ct.colors"
+palette_link="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct/colors/omarchy.conf"
+if [[ ! -e $palette_link && ! -L $palette_link && -f $palette ]]; then
+  mkdir -p "${palette_link%/*}" 2>/dev/null && ln -s "$palette" "$palette_link" 2>/dev/null || true
+fi
+
 # GTK and Qt apps use the same icon theme: Adwaita, for every Omarchy theme.
 icon_theme="Adwaita"
-color_scheme_path="$HOME/.local/state/omarchy/current/theme/qt6ct.colors"
 
 config=$(realpath "$CONFIG")
 tmp=$(mktemp --tmpdir="$(dirname "$config")" .qt6ct.conf.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
 
-awk -v icon_theme="$icon_theme" -v color_scheme_path="$color_scheme_path" '
-  BEGIN { in_appearance = 0; saw_appearance = 0; wrote_icon = 0; wrote_path = 0; wrote_custom = 0 }
+awk -v icon_theme="$icon_theme" '
+  BEGIN { in_appearance = 0; saw_appearance = 0; wrote_icon = 0 }
   /^\[[^]]+\]$/ {
-    # Leaving a section: if it was [Appearance], write any missing keys before
-    # the next header so they stay inside the section.
-    if (in_appearance) {
-      if (!wrote_icon) print "icon_theme=" icon_theme
-      if (!wrote_path) print "color_scheme_path=" color_scheme_path
-      if (!wrote_custom) print "custom_palette=true"
+    if (in_appearance && !wrote_icon) {
+      print "icon_theme=" icon_theme
+      wrote_icon = 1
     }
     in_appearance = ($0 == "[Appearance]")
-    if (in_appearance) {
-      saw_appearance = 1
-      wrote_icon = 0; wrote_path = 0; wrote_custom = 0
-    }
+    if (in_appearance) saw_appearance = 1
     print
     next
   }
@@ -49,30 +54,10 @@ awk -v icon_theme="$icon_theme" -v color_scheme_path="$color_scheme_path" '
     wrote_icon = 1
     next
   }
-  in_appearance && /^color_scheme_path=/ {
-    print "color_scheme_path=" color_scheme_path
-    wrote_path = 1
-    next
-  }
-  in_appearance && /^custom_palette=/ {
-    print "custom_palette=true"
-    wrote_custom = 1
-    next
-  }
   { print }
   END {
-    if (in_appearance) {
-      # The file ended inside [Appearance].
-      if (!wrote_icon) print "icon_theme=" icon_theme
-      if (!wrote_path) print "color_scheme_path=" color_scheme_path
-      if (!wrote_custom) print "custom_palette=true"
-    } else if (!saw_appearance) {
-      # No [Appearance] section at all.
-      print "[Appearance]"
-      print "icon_theme=" icon_theme
-      print "color_scheme_path=" color_scheme_path
-      print "custom_palette=true"
-    }
+    if (!saw_appearance) print "[Appearance]"
+    if (!wrote_icon) print "icon_theme=" icon_theme
   }
 ' "$config" >"$tmp"
 

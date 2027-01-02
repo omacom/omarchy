@@ -853,7 +853,41 @@ grep -qx 'icon_theme=Adwaita' "$qt_home/dotfiles/qt6ct.conf" ||
   fail "qt sync changes only the icon theme in the user's config, to Adwaita"
 grep -qx 'style=Fusion' "$qt_home/dotfiles/qt6ct.conf" ||
   fail "qt sync leaves the rest of the qt6ct config alone"
+grep -qx 'custom_palette=true' "$qt_home/dotfiles/qt6ct.conf" ||
+  fail "qt sync leaves the palette choice alone"
+grep -qx 'color_scheme_path=~/.config/qt6ct/colors/omarchy.conf' "$qt_home/dotfiles/qt6ct.conf" ||
+  fail "qt sync leaves the palette path alone"
 pass "qt sync changes only the icon theme in the user's config, to Adwaita"
+
+# The Omarchy palette is a *.conf in qt6ct's own color-scheme directory, so
+# the qt6ct dialog lists it and keeps it selected on Apply; it links into the
+# staged theme, whose atomic swap retints Qt apps on every switch. No staged
+# palette yet means no link.
+[[ ! -e $qt_home/.config/qt6ct/colors/omarchy.conf && ! -L $qt_home/.config/qt6ct/colors/omarchy.conf ]] ||
+  fail "qt sync skips the palette link while the staged palette is missing"
+printf '[ColorScheme]\nactive_colors=#ff000000\n' >"$qt_home/.local/state/omarchy/current/theme/qt6ct.colors"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
+[[ -L $qt_home/.config/qt6ct/colors/omarchy.conf ]] ||
+  fail "qt sync links the staged palette into qt6ct's color-scheme directory"
+[[ $(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf") == "$qt_home/.local/state/omarchy/current/theme/qt6ct.colors" ]] ||
+  fail "qt sync points the palette link at the staged theme" "$(readlink "$qt_home/.config/qt6ct/colors/omarchy.conf")"
+pass "qt sync links the staged palette where the qt6ct dialog can select it"
+
+# A palette the user saved at that path is theirs, and a deliberate palette
+# choice in the config survives theme switches.
+rm "$qt_home/.config/qt6ct/colors/omarchy.conf"
+printf '[ColorScheme]\nactive_colors=#ff00ff00\n' >"$qt_home/.config/qt6ct/colors/omarchy.conf"
+sed -i 's/^custom_palette=.*/custom_palette=false/; s|^color_scheme_path=.*|color_scheme_path=/home/user/.config/qt6ct/colors/mine.conf|' "$qt_home/dotfiles/qt6ct.conf"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-theme-set-qt"
+[[ ! -L $qt_home/.config/qt6ct/colors/omarchy.conf ]] ||
+  fail "qt sync does not replace a user's own palette file with the link"
+grep -qx 'active_colors=#ff00ff00' "$qt_home/.config/qt6ct/colors/omarchy.conf" ||
+  fail "qt sync leaves a user's own palette file alone"
+grep -qx 'custom_palette=false' "$qt_home/dotfiles/qt6ct.conf" ||
+  fail "qt sync keeps a deliberate custom_palette=false"
+grep -qx 'color_scheme_path=/home/user/.config/qt6ct/colors/mine.conf' "$qt_home/dotfiles/qt6ct.conf" ||
+  fail "qt sync keeps a deliberate custom palette preset"
+pass "qt sync never clobbers a user's own palette file or palette choice"
 
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
 #!/bin/bash

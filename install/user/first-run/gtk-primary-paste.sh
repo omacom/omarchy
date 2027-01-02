@@ -28,8 +28,14 @@ done
 if [[ -n $ini_value ]]; then
   # The user chose in settings.ini but dconf is unset; GTK 4 would fall back
   # to the schema default and ignore the settings.ini choice. Mirror it into
-  # dconf so the portal serves the same value. Best-effort: a chroot has no
-  # session bus to write dconf through.
+  # dconf so the portal serves the same value. The INI reader accepts 0/1 and
+  # any-case true/false, but GVariant boolean text parses only true/false, so
+  # normalize first or gsettings rejects the write and the mirror is lost.
+  # Best-effort: a chroot has no session bus to write dconf through.
+  case "${ini_value,,}" in
+    0 | false) ini_value=false ;;
+    1 | true) ini_value=true ;;
+  esac
   gsettings set org.gnome.desktop.interface gtk-enable-primary-paste "$ini_value" 2>/dev/null || true
 else
   # Nothing chosen anywhere: seed the default in every store GTK reads.
