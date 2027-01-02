@@ -853,7 +853,7 @@ func (s *SharedSnapshot) getOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 	}
 	s.opencodeOnce.Do(func() {
 		s.withScanSlot(func() {
-			s.opencodeSnap = loadOpenCodeDB(dbPath, s.RereadClaude)
+			s.opencodeSnap = loadOpenCodeDB(dbPath, s.Reread)
 		})
 	})
 	return s.opencodeSnap

@@ -375,7 +375,7 @@ func scanPiFile(path string) *piFileData {
 	return fd
 }
 
-func scanPiRoot(root string) *piRootScan {
+func scanPiRoot(root string, reread bool) *piRootScan {
 	res := &piRootScan{complete: true}
 	realRoot := resolvePath(root)
 	type piCand struct {
@@ -399,7 +399,10 @@ func scanPiRoot(root string) *piRootScan {
 	sort.Slice(cands, func(i, j int) bool { return cands[i].path < cands[j].path })
 
 	idxPath := diskIndexPath("pi-index", resolvePath(realRoot))
-	prevIndex := loadDiskIndex[piIndexEntry](idxPath, piIndexVersion, nil)
+	prevIndex := map[string]piIndexEntry{}
+	if !reread {
+		prevIndex = loadDiskIndex[piIndexEntry](idxPath, piIndexVersion, nil)
+	}
 	currIndex := make(map[string]piIndexEntry, len(cands))
 	indexDirty := false
 
@@ -477,12 +480,12 @@ func scanPiRoot(root string) *piRootScan {
 
 func (s *SharedSnapshot) getPiRoot(root string) *piRootScan {
 	if s == nil {
-		return scanPiRoot(root)
+		return scanPiRoot(root, false)
 	}
 	return s.piScans.get(root, func() *piRootScan {
 		var scanned *piRootScan
 		s.withScanSlot(func() {
-			scanned = scanPiRoot(root)
+			scanned = scanPiRoot(root, s.Reread)
 		})
 		return scanned
 	})

@@ -108,7 +108,7 @@ func collectOllama(opts CollectOptions) map[string]any {
 		}
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "ollama", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "ollama", !opts.Reread)
 		for _, list := range [][]UsageRow{piRows, dbRows, routedRows} {
 			for _, r := range list {
 				m := cmp.Or(r.Model, "ollama")

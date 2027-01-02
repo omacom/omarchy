@@ -107,11 +107,11 @@ func addRows(st *Stats, normalize func(string) string, rowSets ...[]UsageRow) {
 	}
 }
 
-func scanSharedStores(snap *SharedSnapshot, owner string, accept AcceptFunc, maxAge float64, normalize func(string) string) (*Stats, bool) {
+func scanSharedStores(snap *SharedSnapshot, owner string, accept AcceptFunc, reuse bool, normalize func(string) string) (*Stats, bool) {
 	st := NewStats()
 	piRows, piOK := ScanPiSessions(snap, accept, nil)
 	dbRows, dbOK := ScanOpenCode(snap, accept)
-	routedRows, routedOK := ScanRouted(snap, owner, maxAge > 0)
+	routedRows, routedOK := ScanRouted(snap, owner, reuse)
 	addRows(st, normalize, piRows, dbRows, routedRows)
 	return st, piOK && dbOK && routedOK
 }

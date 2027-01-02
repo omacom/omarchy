@@ -269,7 +269,7 @@ func collectMiniMax(opts CollectOptions) map[string]any {
 	stats, _ := CachedScan("minimax", sharedStoreSources(), maxAge, func() (map[string]any, bool) {
 		st := NewStats()
 		def := func(m string) string { return cmp.Or(m, "minimax") }
-		routedRows, routedOK := ScanRouted(opts.Snapshot, "minimax", maxAge > 0)
+		routedRows, routedOK := ScanRouted(opts.Snapshot, "minimax", !opts.Reread)
 		accept := func(provider, model string, entry map[string]any) bool { return minimaxProviderSet[provider] }
 		piRows, piOK := ScanPiSessions(opts.Snapshot, accept, nil)
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)

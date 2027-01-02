@@ -581,7 +581,7 @@ func vibeEntryMatches(a vibeIndexEntry, sig []vibeFileSig, journals []vibeNamedS
 	return reflect.DeepEqual(a.Sig, sig) && reflect.DeepEqual(a.Journals, journals)
 }
 
-func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
+func loadVibeHarnessSnapshot(reread bool) *vibeHarnessSnapshot {
 	snap := &vibeHarnessSnapshot{byOwner: map[string][]UsageRow{}, complete: true}
 	saveDir, prefix := vibeSessionLogging()
 
@@ -594,7 +594,10 @@ func loadVibeHarnessSnapshot() *vibeHarnessSnapshot {
 	}
 
 	indexPath := diskIndexPath("vibe-index", resolvePath(saveDir)+"\x00"+prefix)
-	prevIndex := loadDiskIndex[vibeIndexEntry](indexPath, vibeIndexVersion, nil)
+	prevIndex := map[string]vibeIndexEntry{}
+	if !reread {
+		prevIndex = loadDiskIndex[vibeIndexEntry](indexPath, vibeIndexVersion, nil)
+	}
 	currIndex := make(map[string]vibeIndexEntry, len(prevIndex))
 	indexDirty := false
 
@@ -826,12 +829,12 @@ func VibeHarnessRows(snap *SharedSnapshot, owner string) ([]UsageRow, bool) {
 	if snap != nil {
 		snap.vibeOnce.Do(func() {
 			snap.withScanSlot(func() {
-				snap.vibeSnap = loadVibeHarnessSnapshot()
+				snap.vibeSnap = loadVibeHarnessSnapshot(snap.Reread)
 			})
 		})
 		vs = snap.vibeSnap
 	} else {
-		vs = loadVibeHarnessSnapshot()
+		vs = loadVibeHarnessSnapshot(false)
 	}
 	return vs.byOwner[owner], vs.complete
 }

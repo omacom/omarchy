@@ -417,7 +417,7 @@ type dshSnapshot struct {
 	complete bool
 }
 
-func loadDSHSnapshot() *dshSnapshot {
+func loadDSHSnapshot(reread bool) *dshSnapshot {
 	snap := &dshSnapshot{complete: true}
 	root := filepath.Join(DSHHome(), "sessions")
 	if !dirExists(root) {
@@ -429,7 +429,10 @@ func loadDSHSnapshot() *dshSnapshot {
 	}
 	idxPath := diskIndexPath("dsh-index", resolvePath(root))
 	zone := currentZoneKey()
-	prevIdx := loadDiskIndex[dshIndexEntry](idxPath, dshIndexVersion, zone)
+	prevIdx := map[string]dshIndexEntry{}
+	if !reread {
+		prevIdx = loadDiskIndex[dshIndexEntry](idxPath, dshIndexVersion, zone)
+	}
 	currIdx := make(map[string]dshIndexEntry, len(logs))
 	idxDirty := false
 	for _, path := range logs {
@@ -583,12 +586,12 @@ func ScanDSHSessions(snap *SharedSnapshot, accept AcceptFunc) ([]UsageRow, bool)
 	if snap != nil {
 		snap.dshOnce.Do(func() {
 			snap.withScanSlot(func() {
-				snap.dshSnap = loadDSHSnapshot()
+				snap.dshSnap = loadDSHSnapshot(snap.Reread)
 			})
 		})
 		ds = snap.dshSnap
 	} else {
-		ds = loadDSHSnapshot()
+		ds = loadDSHSnapshot(false)
 	}
 	today := Today()
 	var rows []UsageRow

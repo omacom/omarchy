@@ -734,7 +734,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 			agyIdxPath := diskIndexPath("agy-transcripts", resolvePath(root))
 			zone := currentZoneKey()
 			prevAgyIdx := map[string]agyTranscriptEntry{}
-			if !opts.Force {
+			if !opts.Reread {
 				prevAgyIdx = loadDiskIndex[agyTranscriptEntry](agyIdxPath, agyTranscriptIndexVersion, zone)
 			}
 			currAgyIdx := make(map[string]agyTranscriptEntry, len(matches))

@@ -660,6 +660,10 @@ deferred.shift()()
 assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
 
+const updateCommandSrc = mainSourceForUpdate.match(/function updateCommand\(kind, agentIds\) \{[\s\S]*?\n  \}/)[0]
+const updateCommand = new Function('settings', updateCommandSrc + '\nreturn updateCommand')({ providers: { codex: { enabled: false } } })
+assertDeepEqual(updateCommand('force'), ['omarchy-agent-usage-update', '--refresh', '--except', 'codex'], 'refreshing by hand keeps the transcript indexes')
+
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.
 const signInProvidersSrc = source.match(/readonly property var signInProviders: (\[[\s\S]*?\n  \])/)[1]

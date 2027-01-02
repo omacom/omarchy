@@ -74,6 +74,26 @@ fi
   fail "update refuses an empty --except before collecting anything" "$output"
 pass "update refuses an empty --except before collecting anything"
 
+FLAGS="$TEST_HOME/flags"
+mkdir -p "$FLAGS/bin"
+cat >"$FLAGS/bin/omarchy-agent-usage-custom" <<COLLECTOR
+#!/bin/bash
+echo "\$*" >"$FLAGS/seen"
+echo '{"id":"custom"}'
+COLLECTOR
+chmod +x "$FLAGS/bin/omarchy-agent-usage-custom"
+
+for flag in --refresh --force --limits-only; do
+  HOME="$TEST_HOME" OMARCHY_PATH="$FLAGS" XDG_STATE_HOME="" \
+    "$ROOT/bin/omarchy-agent-usage-update" $flag custom 2>/dev/null ||
+    fail "update $flag runs a custom collector"
+  expected=$flag
+  [[ $flag == "--refresh" ]] && expected="--force"
+  [[ $(<"$FLAGS/seen") == "$expected" ]] ||
+    fail "update $flag passes $expected to a custom collector" "$(<"$FLAGS/seen")"
+  pass "update $flag passes $expected to a custom collector"
+done
+
 # Collectors take turns rather than all scanning at once, and one that fails
 # while others are still queued behind it is still reported.
 POOL="$TEST_HOME/pool"

@@ -175,7 +175,7 @@ func collectZai(opts CollectOptions) map[string]any {
 		accept := func(provider, model string, entry map[string]any) bool {
 			return zaiProviders[strings.ToLower(provider)]
 		}
-		st, ok := scanSharedStores(opts.Snapshot, "zai", accept, maxAge, func(m string) string { return cmp.Or(m, "glm") })
+		st, ok := scanSharedStores(opts.Snapshot, "zai", accept, !opts.Reread, func(m string) string { return cmp.Or(m, "glm") })
 		snap := st.Snapshot()
 		snap["hasLocalStats"] = len(st.ModelUsage) > 0
 		return snap, ok

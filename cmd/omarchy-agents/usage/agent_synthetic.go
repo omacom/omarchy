@@ -112,7 +112,7 @@ func collectSynthetic(opts CollectOptions) map[string]any {
 	maxAge := ScanMaxAge(opts.Force, opts.LimitsOnly)
 	stats, _ := CachedScan("synthetic", sharedStoreSources(homeDir()), maxAge, func() (map[string]any, bool) {
 		accept := func(provider, model string, entry map[string]any) bool { return provider == "synthetic" }
-		st, ok := scanSharedStores(opts.Snapshot, "synthetic", accept, maxAge, syntheticModelName)
+		st, ok := scanSharedStores(opts.Snapshot, "synthetic", accept, !opts.Reread, syntheticModelName)
 		return st.Snapshot(), ok
 	}, RoutedMatch())
 
