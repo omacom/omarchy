@@ -54,3 +54,27 @@ check_extra_arg_rejected hdl inside
 check_extra_arg_rejected hdl outside
 check_extra_arg_rejected hdlm inside
 check_extra_arg_rejected hdlm outside
+
+check_editor_command() {
+  local fn="$1" editor_env="$2" expected_cmd="$3"
+  shift 3
+
+  : >"$calls_log"
+  (
+    cd "$test_dir"
+    export HERDR_PANE_ID="pane-1" HERDR_TAB_ID="tab-1" HERDR_WORKSPACE_ID="ws-1" EDITOR="$editor_env"
+    _herdr_tab_state="$test_dir/tab-state"
+    omarchy-cmd-missing() { return 1; }
+    set +u
+    "$fn" "$@"
+  )
+
+  grep -qxF "pane run pane-1 $expected_cmd" "$calls_log" ||
+    fail "$fn with EDITOR=$editor_env runs $expected_cmd" "$(cat "$calls_log")"
+  pass "$fn with EDITOR=$editor_env runs $expected_cmd"
+}
+
+check_editor_command hdl "omarchy-launch-editor --inline" "omarchy-launch-editor --terminal ." "codex"
+check_editor_command hdl "hx" "hx ." "codex"
+check_editor_command hds "omarchy-launch-editor --inline" "omarchy-launch-editor --terminal ."
+check_editor_command hds "hx" "hx ."
