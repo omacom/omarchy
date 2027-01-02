@@ -26,7 +26,10 @@ format_remaining() {
 
 active_reminder_timers() {
   local now=${1:-$(date +%s)}
-  local timer next
+  local timer next timers
+
+  timers=$(systemctl --user list-timers --all --output=json "omarchy-reminder-*.timer" |
+    jq -r '.[] | [.unit, .next] | @tsv') || return 1
 
   while IFS=$'\t' read -r timer next; do
     [[ -z $timer || -z $next ]] && continue
@@ -35,7 +38,7 @@ active_reminder_timers() {
     ((next <= now)) && continue
 
     printf "%s\t%s\n" "$timer" "$next"
-  done < <(systemctl --user list-timers --all --output=json "omarchy-reminder-*.timer" 2>/dev/null | jq -r '.[] | [.unit, .next] | @tsv')
+  done <<<"$timers"
 }
 
 refresh_indicator() {
@@ -52,7 +55,10 @@ show_reminders() {
   local reminder_message=""
   local now=$(date +%s)
 
+  local active
+  active=$(active_reminder_timers "$now")
   while IFS=$'\t' read -r timer next; do
+    [[ -n $timer ]] || continue
     remaining=$((next - now))
     reminder=${timer%.timer}
     reminder=${reminder#omarchy-reminder-}
@@ -62,7 +68,7 @@ show_reminders() {
 
     [[ -n $reminder_message ]] || reminder_message=$(omarchy-i18n reminder.minuteLabel "$reminder_minutes")
     body+="$(omarchy-i18n reminder.inRemaining "$reminder_message" "$(format_remaining $remaining)" "$(date -d "@$next" +%-H:%M)")"$'\n'
-  done < <(active_reminder_timers "$now")
+  done <<<"$active"
 
   if [[ -z $body ]]; then
     omarchy-notification-send -u low -g 󰢌 "$(omarchy-i18n reminder.upcoming)" "$(omarchy-i18n reminder.none)"
@@ -79,7 +85,10 @@ show_json() {
   local tooltip
   tooltip=$(omarchy-i18n reminder.setTooltip)
 
+  local active
+  active=$(active_reminder_timers "$now")
   while IFS=$'\t' read -r timer next; do
+    [[ -n $timer ]] || continue
     count=$((count + 1))
 
     unit=${timer%.timer}
@@ -108,7 +117,7 @@ show_json() {
       --argjson remainingSeconds "$remaining" \
       '{unit:$unit,timer:$timer,minutes:$minutes,message:$message,label:$label,remaining:$remaining,remainingSeconds:$remainingSeconds,at:$at,atTime:$atTime}')
     reminders_json=$(jq -cn --argjson reminders "$reminders_json" --argjson item "$item_json" '$reminders + [$item]')
-  done < <(active_reminder_timers "$now")
+  done <<<"$active"
 
   if ((count > 0)); then
     tooltip=$(omarchy-i18n --count "$count" reminder.count "$count")
@@ -121,10 +130,10 @@ clear_reminders() {
   local units
   local reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
 
-  units=$(systemctl --user list-timers --all --no-legend --no-pager "omarchy-reminder-*.timer" 2>/dev/null | awk '{ print $(NF - 1), $NF }')
+  units=$(systemctl --user list-timers --all --no-legend --no-pager "omarchy-reminder-*.timer" | awk '{ print $(NF - 1), $NF }')
 
   if [[ -n $units ]]; then
-    xargs -r systemctl --user stop <<<"$units" || true
+    xargs -r systemctl --user stop <<<"$units"
   fi
 
   rm -f "$reminder_dir"/omarchy-reminder-*.message 2>/dev/null || true
