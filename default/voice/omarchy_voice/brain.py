@@ -442,10 +442,10 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
   return apps
 
 
-def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, trim_suffix: bool = True) -> tuple[str, str] | None:
+def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, exact_short_name: bool = False) -> tuple[str, str] | None:
   candidates = [spoken.strip()]
   trimmed = re.sub(r"\s+(?:app|application|mail|email|client|music|chat)$", "", spoken.strip(), flags=re.IGNORECASE).strip()
-  if trim_suffix and trimmed and trimmed != candidates[0]:
+  if trimmed and trimmed != candidates[0]:
     candidates.append(trimmed)
 
   for cand in candidates:
@@ -464,6 +464,9 @@ def _match_desktop_app(spoken: str, apps: list[tuple[str, str]], *, trim_suffix:
     for name, desktop_id in apps:
       if _norm_key(desktop_id.removesuffix(".desktop")) == wanted:
         return name, desktop_id
+    # "HEY mail" can mean HEY, but "Google Chat" mustn't open Google Maps via "Google".
+    if exact_short_name and cand != candidates[0]:
+      continue
     # Prefix match for >=3 chars (e.g. "libre" -> "LibreOffice").
     if len(wanted) >= 3:
       for name, desktop_id in apps:
@@ -760,8 +763,9 @@ def try_local_reflex(
   if m := re.fullmatch(r"switch to (?:the )?+(\S+(?:\s+\S+){0,2}) app(?:lication)?(?:,? please)?", cleaned, re.IGNORECASE):
     if match_only:
       return ""
-    # We already stripped "app". Stripping "Chat" from "Google Chat" could launch Google Maps.
-    return execute_desktop_tool("open_app", {"name": m.group(1)}, app_opener=lambda name: _open_app_tool(name, launch, app_dirs, trim_suffix=False))
+    return execute_desktop_tool(
+      "open_app", {"name": m.group(1)}, app_opener=lambda name: _open_app_tool(name, launch, app_dirs, exact_short_name=True),
+    )
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", cleaned, re.IGNORECASE):
@@ -902,7 +906,7 @@ def _open_app_tool(
   spawn: Callable[[list[str]], None] | None = None,
   app_dirs: list[Path] | None = None,
   *,
-  trim_suffix: bool = True,
+  exact_short_name: bool = False,
 ) -> str:
   """Safely launch an installed app or Omarchy launcher; never spawns missing binaries."""
   launch = spawn or _launch_detached
@@ -918,7 +922,7 @@ def _open_app_tool(
     return "exit=0"
 
   apps = _list_desktop_apps(app_dirs=app_dirs)
-  match = _match_desktop_app(target, apps, trim_suffix=trim_suffix)
+  match = _match_desktop_app(target, apps, exact_short_name=exact_short_name)
   if match:
     _app_name, desktop_id = match
     launch(["omarchy-launch-app", "--", "gtk-launch", "--", desktop_id])

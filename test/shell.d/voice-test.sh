@@ -496,6 +496,8 @@ assert try_local_reflex("Could you switch to the Spotify app?", spawn=switched.a
 assert try_local_reflex("Switch to the Google Chat app.", spawn=switched.append, app_dirs=[fake_apps]) == "Google Chat isn't installed on this machine."
 assert try_local_reflex("Switch to the Nord app.", spawn=switched.append, app_dirs=[fake_apps]) == "Nord isn't installed on this machine."
 assert switched == [["omarchy-launch-app", "--", "gtk-launch", "--", "Spotify.desktop"]]
+assert try_local_reflex("Switch to the HEY mail app.", spawn=switched.append, app_dirs=[fake_apps]) == "Opening HEY mail."
+assert switched[-1][-1] == "HEY.desktop"
 assert _open_app_tool("HEY mail", spawn=spawned.append, app_dirs=[fake_apps]) == "exit=0"
 assert spawned[-1] == ["omarchy-launch-app", "--", "gtk-launch", "--", "HEY.desktop"]
 assert try_local_reflex("open HiddenApp", runner=fake_run, spawn=spawned.append, app_dirs=[fake_apps]) is None
