@@ -247,7 +247,7 @@ Exit codes:
 
 - `0` — Omarchy updates are available; stdout is the update list.
 - `1` — no Omarchy updates are available; stdout says Omarchy is up to date.
-- `2` — a package update check or dev checkout fetch failed and there are no known updates. The shell keeps its previous indicator state.
+- `2` — the package check, dev checkout fetch, or comparison with the upstream branch failed and there are no known updates. The shell keeps its previous indicator state.
 
 The `omarchy.system-update` shell service runs this check once per session on startup, every six hours, and when NetworkManager reaches full connectivity if no check has succeeded yet or six hours have elapsed. While the session is locked, the six-hour timer pauses and new checks (including retries) are deferred until unlock, while any check already in flight finishes normally. On unlock, the service runs one catch-up check if a check was deferred or the interval elapsed, or resumes with the remaining interval when still fresh. Bar widgets on every monitor read that shared state. Clicking the update icon launches `omarchy-update` in a floating terminal.
 

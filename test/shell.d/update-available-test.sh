@@ -84,6 +84,7 @@ case "$1" in
     esac
     ;;
   rev-list)
+    [[ ${TEST_GIT_BEHIND:-0} != "fail" ]] || exit 128
     echo "${TEST_GIT_BEHIND:-0}"
     ;;
   *)
@@ -237,6 +238,12 @@ fi
 [[ $status -eq 2 ]] || fail "a failed fetch with no known updates needs a retry"
 [[ ! -s $stdout ]] || fail "a cached ref alone cannot establish that a dev checkout is up to date" "$(cat "$stdout")"
 pass "update checker distinguishes a failed dev fetch from a current checkout"
+
+status=0
+capture_checker "$stdout" "$stderr" TEST_CHECKUPDATES=none TEST_INSTALLED_PACKAGE=omarchy-dev \
+  TEST_OMARCHY_PATH="$test_tmp/checkout" TEST_GIT_BEHIND=fail || status=$?
+(( status == 2 )) && [[ ! -s $stdout ]] || fail "a failed comparison needs a retry" "$(cat "$stdout")"
+pass "a dev checkout whose upstream was pruned is not reported as current"
 
 if capture_checker "$stdout" "$stderr" \
   TEST_CHECKUPDATES=updates \
