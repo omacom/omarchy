@@ -1371,7 +1371,7 @@ PanelWindow {
           width: hoverTipColumn.width
           height: window.hoverTipRowHeight
           radius: Style.cornerRadius
-          color: rowMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.22) : "transparent"
+          color: rowMouse.containsMouse ? Style.hoverFill : "transparent"
 
           Behavior on color { ColorAnimation { duration: Style.duration(90); easing.type: Easing.InOutQuad } }
 

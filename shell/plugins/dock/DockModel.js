@@ -299,27 +299,21 @@ function formatPlaceholders(template, first, second) {
 
 // Human-readable workspace label for a window in the dock hover picker.
 // tr and formatNumber are optional callbacks from the QML side (I18n.t and
-// I18n.formatNumber); without them English text and plain digits stand.
+// I18n.formatNumber); without them the catalog key and plain digits stand.
 function workspaceLabel(workspaceId, workspaceName, tr, formatNumber) {
-  var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  var t = typeof tr === "function" ? tr : function(key) { return key }
   var number = typeof formatNumber === "function" ? formatNumber : function(value) { return String(value) }
-  var id = Number(workspaceId)
-  var rawName = String(workspaceName || "").trim()
+  var idText = String(workspaceId)
+  var named = String(workspaceName || "").trim()
 
-  if (isFinite(id) && id >= 1) {
-    var idText = String(id)
-    var named = rawName
-    if (named === idText) {
-      named = ""
-    } else if (named.indexOf(idText + ":") === 0 || named.indexOf(idText + " ") === 0) {
-      named = named.slice(idText.length + 1).trim()
-    }
-    if (named.length > 0)
-      return formatPlaceholders(t("dock.workspaceNamed", "Workspace %1 · %2"), number(id), named)
-    return formatPlaceholders(t("dock.workspace", "Workspace %1"), number(id))
+  if (named === idText) {
+    named = ""
+  } else if (named.indexOf(idText + ":") === 0 || named.indexOf(idText + " ") === 0) {
+    named = named.slice(idText.length + 1).trim()
   }
-
-  return rawName
+  if (named.length > 0)
+    return formatPlaceholders(t("dock.workspaceNamed"), number(workspaceId), named)
+  return formatPlaceholders(t("dock.workspace"), number(workspaceId))
 }
 
 // Strips a redundant trailing app name suffix (e.g. " - Browser" or " | App")
@@ -345,19 +339,6 @@ function cleanWindowTitle(title, appName) {
   return text
 }
 
-function isWindowFocused(window) {
-  if (!window) return false
-  if (window.focused === true || window.activated === true) return true
-  return !!(window.toplevel && window.toplevel.activated === true)
-}
-
-function windowTitleOf(window) {
-  if (!window) return ""
-  if (typeof window.title === "string") return window.title
-  if (window.toplevel && typeof window.toplevel.title === "string") return window.toplevel.title
-  return ""
-}
-
 // Summarizes an app's open windows for the dock hover window picker, ordered
 // with the focused window on the active workspace first, then other windows
 // here, then minimized windows, then other workspaces ascending by id.
@@ -365,29 +346,24 @@ function hoverSummary(appName, windows, activeWorkspaceId, options) {
   var opts = options && typeof options === "object" ? options : {}
   var maxRows = typeof opts.maxRows === "number" && isFinite(opts.maxRows) && opts.maxRows >= 0
     ? Math.floor(opts.maxRows) : 6
-  var t = typeof opts.tr === "function" ? opts.tr : function(key, english) { return english }
+  var t = typeof opts.tr === "function" ? opts.tr : function(key) { return key }
   var formatNumber = opts.formatNumber
   var name = String(appName || "").trim()
   var list = Array.isArray(windows) ? windows : []
 
   function rank(window) {
     if (window.minimized === true) return 2
-    if (window.workspaceId === activeWorkspaceId) return isWindowFocused(window) ? 0 : 1
+    if (window.workspaceId === activeWorkspaceId) return window.focused === true ? 0 : 1
     return 3
   }
 
   var indexed = list.map(function(window, index) {
-    return { window: window || {}, index: index }
+    return { window: window, index: index }
   })
   indexed.sort(function(a, b) {
-    var order = rank(a.window) - rank(b.window)
-    if (order !== 0) return order
-    var wsA = typeof a.window.workspaceId === "number" && isFinite(a.window.workspaceId)
-      ? a.window.workspaceId : Number.MAX_SAFE_INTEGER
-    var wsB = typeof b.window.workspaceId === "number" && isFinite(b.window.workspaceId)
-      ? b.window.workspaceId : Number.MAX_SAFE_INTEGER
-    if (wsA !== wsB) return wsA - wsB
-    return a.index - b.index
+    return rank(a.window) - rank(b.window)
+      || a.window.workspaceId - b.window.workspaceId
+      || a.index - b.index
   })
 
   var visibleCount = Math.min(indexed.length, maxRows)
@@ -396,17 +372,13 @@ function hoverSummary(appName, windows, activeWorkspaceId, options) {
     var w = indexed[i].window
     var minimized = w.minimized === true
     var here = !minimized && w.workspaceId === activeWorkspaceId
-    var focused = !minimized && isWindowFocused(w)
-    var wsId = typeof w.workspaceId === "number" && isFinite(w.workspaceId) ? w.workspaceId : -1
-    var wsName = String(w.workspaceName || "")
+    var focused = !minimized && w.focused === true
     rows.push({
-      address: String(w.address || ""),
-      workspaceId: wsId,
-      workspaceName: wsName,
+      address: w.address,
       workspace: minimized
-        ? t("dock.minimized", "Minimized")
-        : workspaceLabel(wsId, wsName, t, formatNumber),
-      title: cleanWindowTitle(windowTitleOf(w), name),
+        ? t("dock.minimized")
+        : workspaceLabel(w.workspaceId, w.workspaceName, t, formatNumber),
+      title: cleanWindowTitle(w.title, name),
       here: here,
       minimized: minimized,
       focused: focused

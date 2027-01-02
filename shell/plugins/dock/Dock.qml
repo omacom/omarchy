@@ -244,14 +244,9 @@ Item {
   }
 
   function activateWindow(item, address) {
-    if (!item || !item.windows) return false
-    var target = String(address || "").trim().toLowerCase()
-    if (target.indexOf("0x") === 0) target = target.slice(2)
-    if (!target) return false
+    if (!item || !item.windows || !address) return false
     for (var i = 0; i < item.windows.length; i++) {
-      var candidate = String(item.windows[i].address || "").trim().toLowerCase()
-      if (candidate.indexOf("0x") === 0) candidate = candidate.slice(2)
-      if (candidate && candidate === target) {
+      if (item.windows[i].address === address) {
         root.bringForward(item.windows[i])
         return true
       }
