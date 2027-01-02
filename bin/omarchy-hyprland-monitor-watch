@@ -83,6 +83,7 @@ retry_clamshell_sync() {
 
 sync_clamshell_after_monitor_change() {
   retry_clamshell_sync 1
+  omarchy-display-text-size sync
 }
 
 # Powering the monitor on fires no DRM hotplug, and forcing a re-probe needs
