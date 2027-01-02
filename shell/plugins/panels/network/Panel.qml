@@ -131,13 +131,6 @@ Panel {
   // 1 metered, 2 copy password; -1 = none (row activation owns Enter).
   property int optionsFocusIndex: -1
   onOptionsSsidChanged: optionsFocusIndex = -1
-  // Moving the cursor to another row closes this row's options, so Enter
-  // can never act on options belonging to a row that is no longer selected.
-  onSelectedIndexChanged: {
-    if (optionsSsid === "") return
-    var current = wifiNetworks[selectedIndex]
-    if (!current || current.ssid !== optionsSsid) optionsSsid = ""
-  }
   property bool scanning: false
   // Off while the scan started by opening the panel lands, so the list opens
   // sorted by signal, then on until it closes, so later scans don't move rows.
@@ -645,8 +638,10 @@ Panel {
   // Also under a wired-preferred kind: an OWE transition-mode link can be
   // connected on the device while Quickshell has no connected network row
   // for it, and the hero Wi-Fi line still needs a signal reading there.
+  // The wired branch only feeds the open panel's hero line (the bar pill
+  // shows Ethernet), so it must not keep polling while the panel is closed.
   readonly property bool needsActiveApSignal: (kind === "wifi"
-      || (kind === "ethernet" && wifiDevice && wifiDevice.connected))
+      || (kind === "ethernet" && opened && wifiDevice && wifiDevice.connected))
     && !(connectedWifiNetwork && connectedWifiNetwork.signalStrength > 0)
   // Bumped whenever the cached reading stops describing the current link, so
   // an nmcli read still in flight from before cannot write a stale strength.
