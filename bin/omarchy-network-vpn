@@ -69,7 +69,7 @@ bring_up() {
   probe=$(full_tunnel_probe "$uuid") || return 0
 
   while IFS=$'\t' read -r other active _; do
-    if [[ $active == "yes" && $other != $uuid ]] && full_tunnel_probe "$other" >/dev/null; then
+    if [[ $active == "yes" && $other != "$uuid" ]] && full_tunnel_probe "$other" >/dev/null; then
       nmcli connection down uuid "$other" >/dev/null || continue
       replaced+=("$other")
     fi
