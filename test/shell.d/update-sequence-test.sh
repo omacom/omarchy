@@ -516,6 +516,23 @@ OMARCHY_BOOT_TRIAL_HOOK="$trial_hook" OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg"
 grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "quiet dual-loader Hook 91 treated systemd-boot sync as confirming Limine LTS" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+# On a non-trial dev-linked Limine machine, the older settings hook publishes
+# Updated: without an Omarchy completion line or systemd-boot sync; an unrelated
+# later hook failure must not write initramfs-warning.
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/2) Checking Omarchy initramfs inputs...' \
+  "Omarchy initramfs inputs changed; rebuilding boot images..." \
+  "Building UKI for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  "Updated: /boot/limine.conf" \
+  "(2/2) Updating icon theme caches..." \
+  $'\033]1337;omarchy-tx-caps=000\007' \
+  $'\033]1337;omarchy-stderr-start\007error: command failed to execute correctly' \
+  $'\033]1337;omarchy-stderr-end\007' >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+[[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
+  fail "dev-linked non-trial Limine settings rebuild was wrongly blocked by later hook error" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
 # If the update is interrupted (e.g. SIGTERM or killed pacman) after UKI generation
 # and before installation or error replay finishes, preserve the existing linux
 # warning and fail closed rather than clearing it.

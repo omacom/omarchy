@@ -221,7 +221,7 @@ mapfile -t scan_lines < <(
         unconfirmed_staged = 1
       } else {
         unconfirmed_active = 1
-        if (is_both_loaders && trial_active) unconfirmed_staged = 1
+        if (is_both_loaders) unconfirmed_staged = 1
       }
     }
     function apply_tx_caps(req_r, req_s, req_p,    i, req, arr, n, j) {
@@ -295,7 +295,7 @@ mapfile -t scan_lines < <(
         idx = ++tx_pend_n
         tx_pend_kind[idx] = hook_kind
         tx_pend_staged[idx] = (target_prefix == "staged:")
-        tx_pend_both[idx] = (is_both_loaders && trial_active)
+        tx_pend_both[idx] = is_both_loaders
         tx_pend_unscoped[idx] = 1
         tx_pend_targets[idx] = ""
         mark_unconfirmed_scope()
@@ -353,14 +353,14 @@ mapfile -t scan_lines < <(
         if (hook_failed) failed = 1
         for (t in h_fail) {
           failed_targets[target_prefix t] = 1
-          if (is_both_loaders && trial_active) failed_targets["staged:" t] = 1
+          if (is_both_loaders) failed_targets["staged:" t] = 1
         }
         # A post-mkinitcpio boot-sync failure (successes > 0) or an unnamed failure
         # cannot be scoped to one kernel, whereas a hook where mkinitcpio failed
         # for named kernel(s) and built nothing never ran omarchy-boot-sync.
         if (hook_unscoped_fail || !any_named_fail || (boot_hook_failed && successes > 0 && !publication_confirmed)) {
           failed_targets[target_prefix "*"] = 1
-          if (is_both_loaders && trial_active) failed_targets["staged:*"] = 1
+          if (is_both_loaders) failed_targets["staged:*"] = 1
         }
       }
       unconf_list = ""
@@ -385,7 +385,7 @@ mapfile -t scan_lines < <(
         idx = ++tx_pend_n
         tx_pend_kind[idx] = hook_kind
         tx_pend_staged[idx] = (target_prefix == "staged:")
-        tx_pend_both[idx] = (is_both_loaders && trial_active)
+        tx_pend_both[idx] = is_both_loaders
         tx_pend_unscoped[idx] = (builds == 0 || (successes > 0 && !(publication_confirmed && any_named_fail)))
         tx_pend_targets[idx] = unconf_list
       }
@@ -456,7 +456,7 @@ mapfile -t scan_lines < <(
         is_boot_images = (index($0, boot_hook_str) > 0 || index($0, staged_hook_str) > 0 || index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0 || index($0, splash_hook_str) > 0)
         is_sync = (index($0, check_hook_str) > 0 || index($0, sync_hook_str) > 0)
         is_splash = (index($0, splash_hook_str) > 0)
-        is_both_loaders = (is_sync || is_splash)
+        is_both_loaders = ((is_sync || is_splash) && trial_active)
         target_prefix = (index($0, staged_hook_str) > 0 ? "staged:" : "")
         hook_kind = (is_sync ? "s" : (is_splash ? "p" : (is_boot_images ? "r" : "")))
         noop_str = (index($0, check_hook_str) > 0 ? sync_noop_str : (is_splash ? splash_noop_str : ""))
