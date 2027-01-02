@@ -52,31 +52,29 @@ printf '%s\n' restart >>"$NOTIFICATION_LOG"
 EOF
 chmod +x "$stub_dir/omarchy-restart-hyprctl"
 
-cat >"$stub_dir/omarchy-i18n" <<'EOF'
-#!/bin/bash
-case $1 in
-  layout.tiling) echo Tiling ;;
-  layout.scrolling) echo Scrolling ;;
-  layout.floating) echo Floating ;;
-  layout.cycleTitle) echo "Enabled Layouts" ;;
-  layout.cycleRequired) echo "Choose at least one workspace layout" ;;
-  layout.disabled) echo "That workspace layout is disabled" ;;
-  layout.needsReload) echo "Workspace layout needs a Hyprland reload" ;;
-  layout.workspaceTiling) echo "Workspace layout set to tiling" ;;
-  layout.workspaceScrolling) echo "Workspace layout set to scrolling" ;;
-  layout.workspaceFloating) echo "Workspace layout set to floating" ;;
-  layout.workspaceTilingUnsaved) echo "Workspace layout set to tiling but could not be saved" ;;
-  layout.workspaceScrollingUnsaved) echo "Workspace layout set to scrolling but could not be saved" ;;
-  layout.workspaceFloatingUnsaved) echo "Workspace layout set to floating but could not be saved" ;;
-  *) echo "$1" ;;
-esac
-EOF
-chmod +x "$stub_dir/omarchy-i18n"
+# Expected strings are read from the shipped catalog so automated translation
+# syncs never break this test (AGENTS.md: never hardcode translated strings).
+# The real omarchy-i18n is used (OMARCHY_PATH is exported by base-test.sh);
+# OMARCHY_LANGUAGE_FILE points nowhere so the language is always English.
+catalog="$ROOT/default/i18n/en/cli.json"
+i18n() { jq -r --arg key "$1" '.[$key] // $key' "$catalog"; }
 
-cat >"$stub_dir/omarchy-menu-select" <<'EOF'
+msg_tiling=$(i18n layout.tiling)
+msg_floating=$(i18n layout.floating)
+msg_workspace_tiling=$(i18n layout.workspaceTiling)
+msg_workspace_scrolling=$(i18n layout.workspaceScrolling)
+msg_workspace_floating=$(i18n layout.workspaceFloating)
+msg_workspace_tiling_unsaved=$(i18n layout.workspaceTilingUnsaved)
+msg_workspace_scrolling_unsaved=$(i18n layout.workspaceScrollingUnsaved)
+msg_workspace_floating_unsaved=$(i18n layout.workspaceFloatingUnsaved)
+msg_needs_reload=$(i18n layout.needsReload)
+
+selection_json=$(jq -cn --arg a "$msg_tiling" --arg b "$msg_floating" '[$a, $b]')
+
+cat >"$stub_dir/omarchy-menu-select" <<EOF
 #!/bin/bash
-printf '%s\n' "$*" >>"$MENU_LOG"
-"$ROOT/bin/omarchy-hyprland-workspace-layout-cycle" --selection '["Tiling","Floating"]' >"$MENU_RESULT"
+printf '%s\n' "\$*" >>"\$MENU_LOG"
+"\$ROOT/bin/omarchy-hyprland-workspace-layout-cycle" --selection '$selection_json' >"\$MENU_RESULT"
 exit 1
 EOF
 chmod +x "$stub_dir/omarchy-menu-select"
@@ -90,12 +88,14 @@ notification_log="$tmpdir/notifications.log"
 # case that needs another one passes its own, which env applies last.
 toggle() {
   env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+    OMARCHY_LANGUAGE_FILE="$tmpdir/no-language" \
     HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
     PATH="$stub_dir:$ROOT/bin:$PATH" "$@" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle"
 }
 
 toggle_back() {
   env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+    OMARCHY_LANGUAGE_FILE="$tmpdir/no-language" \
     HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
     PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-toggle" "$@"
 }
@@ -112,6 +112,7 @@ applied() {
 # no-op once the workspace is already on its only enabled layout.
 cycle() {
   env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" \
+    OMARCHY_LANGUAGE_FILE="$tmpdir/no-language" \
     HYPRCTL_LOG="$log_file" NOTIFICATION_LOG="$notification_log" \
     MENU_LOG="$tmpdir/menu.log" MENU_RESULT="$tmpdir/menu-result.json" ROOT="$ROOT" \
     PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-cycle" "$@"
@@ -138,9 +139,9 @@ fi
 [[ $(cat "$home_dir/.local/state/omarchy/workspace-layout-cycle") == $'dwindle\nfloating' ]] ||
   fail "the picker saves each changed selection" "saved: $(cat "$home_dir/.local/state/omarchy/workspace-layout-cycle")"
 grep -q -- '--on-change' "$tmpdir/menu.log" || fail "the picker persists checkbox changes immediately"
-grep -q -- '--selected Tiling' "$tmpdir/menu.log" || fail "the picker restores the saved tiling checkmark"
-grep -q -- '--selected Floating' "$tmpdir/menu.log" || fail "the picker restores the saved floating checkmark"
-[[ $(cat "$tmpdir/menu-result.json") == '["Tiling","Floating"]' ]] ||
+grep -q -- "--selected $msg_tiling" "$tmpdir/menu.log" || fail "the picker restores the saved tiling checkmark"
+grep -q -- "--selected $msg_floating" "$tmpdir/menu.log" || fail "the picker restores the saved floating checkmark"
+[[ $(cat "$tmpdir/menu-result.json") == "$selection_json" ]] ||
   fail "the picker returns the applied selection to its checkmarks"
 pass "the layout picker saves and restores its selection"
 cycle dwindle scrolling floating
@@ -151,13 +152,13 @@ toggle
 [[ -f $layout_file ]] || fail "workspace layout toggle saves the selected mode"
 [[ $(saved_mode) == "floating" ]] || fail "dwindle cycles to floating" "saved: $(cat "$layout_file")"
 applied floating || fail "floating is applied immediately" "$(cat "$log_file")"
-grep -q "set to floating" "$notification_log" ||
+grep -qF "$msg_workspace_floating" "$notification_log" ||
   fail "the new mode is announced" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.workspaces refresh" "$notification_log" ||
   fail "the bar is asked to show the new layout" "$(cat "$notification_log")"
 grep -qx -- "-q omarchy.dock refresh" "$notification_log" ||
   fail "the dock is asked to follow the new layout" "$(cat "$notification_log")"
-if grep -q "could not be saved" "$notification_log"; then
+if grep -qF "$msg_workspace_floating_unsaved" "$notification_log"; then
   fail "a saved mode is announced as saved" "$(cat "$notification_log")"
 fi
 pass "dwindle cycles to floating"
@@ -233,9 +234,9 @@ printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_f
 toggle HYPRCTL_EVAL_FAILS=1
 [[ $(saved_mode) == "scrolling" ]] ||
   fail "a mode that failed to apply is not saved" "saved: $(cat "$layout_file")"
-grep -q "needs a Hyprland reload" "$notification_log" ||
+grep -qF "$msg_needs_reload" "$notification_log" ||
   fail "a mode that failed to apply says so" "$(cat "$notification_log")"
-if grep -q "set to" "$notification_log"; then
+if grep -qF "$msg_workspace_scrolling" "$notification_log"; then
   fail "a mode that failed to apply is announced as set" "$(cat "$notification_log")"
 fi
 pass "a mode that failed to apply is neither saved nor announced as set"
@@ -251,7 +252,7 @@ printf 'not a directory\n' >"$blocked"
 : >"$notification_log"
 toggle 2>/dev/null
 applied floating || fail "the mode is still applied when it cannot be saved" "$(cat "$log_file")"
-grep -q "could not be saved" "$notification_log" ||
+grep -qF "$msg_workspace_floating_unsaved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
 rm -f "$blocked"
@@ -593,7 +594,7 @@ pass "layout changes replace a single notification"
 printf 'o.workspace_mode({ workspace = "3", mode = "scrolling" })\n' >"$layout_file"
 : >"$notification_log"
 toggle
-grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
+grep -qF "$msg_workspace_tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
 
