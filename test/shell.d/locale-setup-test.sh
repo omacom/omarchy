@@ -115,3 +115,18 @@ output=$(GENERATED_LOCALES="C en_US.utf8" TEST_LOG="$calls" PATH="$stub_bin:$PAT
   fail "an ISO install's locale is left as the ISO wrote it" "$output"
 [[ $(cat "$locale_gen") == "#en_US.UTF-8 UTF-8" && ! -s $calls ]] || fail "an ISO install's locale.gen is not touched"
 pass "an ISO install's locale is left as the ISO wrote it"
+
+# Single-quoted LANG='C' / LANG='POSIX' count as stock, and appending to files
+# without a trailing newline starts on a new line instead of concatenating.
+printf "LANG='C'\n" >"$locale_conf"
+printf '#de_DE.UTF-8 UTF-8' >"$locale_gen"
+run_leaf C
+/usr/bin/grep -qx 'LANG=en_US.UTF-8' "$locale_conf" || fail "single-quoted LANG='C' is repaired" "$(cat "$locale_conf")"
+[[ $(cat "$locale_gen") == $'#de_DE.UTF-8 UTF-8\nen_US.UTF-8 UTF-8' ]] ||
+  fail "appending to locale.gen without trailing newline starts on a new line" "$(cat "$locale_gen")"
+
+printf 'LC_TIME=en_DK.UTF-8' >"$locale_conf"
+run_leaf "C en_US.utf8"
+[[ $(cat "$locale_conf") == $'LC_TIME=en_DK.UTF-8\nLANG=en_US.UTF-8' ]] ||
+  fail "appending to locale.conf without trailing newline starts on a new line" "$(cat "$locale_conf")"
+pass "single-quoted stock locales and files without trailing newlines are handled cleanly"
