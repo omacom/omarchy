@@ -1,0 +1,22 @@
+diff --git i/hw/display/vmware_vga_3d.c w/hw/display/vmware_vga_3d.c
+index 3c9f506..6532834 100644
+--- i/hw/display/vmware_vga_3d.c
++++ w/hw/display/vmware_vga_3d.c
+@@ -6400,8 +6400,6 @@ static bool vmsvga3d_clear_color_image(VMSVGA3DSurface *surface,
+ 
+     for (i = 0; i < rect_count; i++) {
+         SVGA3dRect rect;
+-        uint32_t y;
+-        uint32_t x;
+ 
+         if (!vmsvga3d_clear_rect(&rects[i], &image->size, &rect)) {
+             continue;
+@@ -6495,6 +6493,8 @@ static bool vmsvga3d_clear_depth_stencil_image(
+ 
+     for (i = 0; i < rect_count; i++) {
+         SVGA3dRect rect;
++        uint32_t y;
++        uint32_t x;
+ 
+         if (!vmsvga3d_clear_rect(&rects[i], &image->size, &rect)) {
+             continue;

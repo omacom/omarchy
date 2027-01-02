@@ -1,0 +1,384 @@
+diff --git i/hw/display/include/svga3d_cmd.h w/hw/display/include/svga3d_cmd.h
+index be04995..d529de8 100644
+--- i/hw/display/include/svga3d_cmd.h
++++ w/hw/display/include/svga3d_cmd.h
+@@ -322,6 +322,8 @@ typedef enum {
+    SVGA_3D_CMD_DEFINE_GB_SURFACE_V4                       = 1267,
+    SVGA_3D_CMD_DX_SET_CS_UA_VIEWS                         = 1268,
+    SVGA_3D_CMD_DX_SET_MIN_LOD                             = 1269,
++   SVGA_3D_CMD_DX_CLEAR_RENDERTARGET_VIEW_REGION          = 1270,
++   SVGA_3D_CMD_DX_CLEAR_UA_VIEW_REGION                    = 1271,
+ 
+ 
+ 
+diff --git i/hw/display/include/vmware_vga_dxvk.h w/hw/display/include/vmware_vga_dxvk.h
+index d2afdad..52a49cd 100644
+--- i/hw/display/include/vmware_vga_dxvk.h
++++ w/hw/display/include/vmware_vga_dxvk.h
+@@ -510,6 +510,12 @@ void vmsvga3d_dxvk_d3d11_query_context_destroy(
+ bool vmsvga3d_dxvk_d3d11_clear_render_target_view(
+     VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t view_id,
+     const float color[4]);
++bool vmsvga3d_dxvk_d3d11_clear_render_target_view_region(
++    VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t view_id,
++    const float color[4], const SVGASignedRect *rect);
++bool vmsvga3d_dxvk_d3d11_clear_uav_region(
++    VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t view_id,
++    const float color[4], const SVGASignedRect *rect);
+ bool vmsvga3d_dxvk_d3d11_clear_depth_stencil_view(
+     VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t view_id,
+     uint32_t clear_flags, float depth, uint8_t stencil);
+diff --git i/hw/display/vmware_vga_3d.c w/hw/display/vmware_vga_3d.c
+index 7023c2c..31cc0bc 100644
+--- i/hw/display/vmware_vga_3d.c
++++ w/hw/display/vmware_vga_3d.c
+@@ -19456,6 +19456,8 @@ static const VMSVGA3DCommandInfo vmsvga3d_commands[] = {
+                      vmsvga3d_handle_define_gb_surface),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_SET_CS_UA_VIEWS),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_SET_MIN_LOD),
++    VMSVGA3D_STALL(SVGA_3D_CMD_DX_CLEAR_RENDERTARGET_VIEW_REGION),
++    VMSVGA3D_STALL(SVGA_3D_CMD_DX_CLEAR_UA_VIEW_REGION),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_DEFINE_DEPTHSTENCIL_VIEW_V2),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_DEFINE_STREAMOUTPUT_WITH_MOB),
+     VMSVGA3D_STALL(SVGA_3D_CMD_DX_SET_SHADER_IFACE),
+@@ -19518,6 +19520,8 @@ static bool vmsvga3d_is_dx_command(uint32_t cmd)
+     case SVGA_3D_CMD_DX_COPY_COTABLE_INTO_MOB:
+     case SVGA_3D_CMD_DX_SET_CS_UA_VIEWS:
+     case SVGA_3D_CMD_DX_SET_MIN_LOD:
++    case SVGA_3D_CMD_DX_CLEAR_RENDERTARGET_VIEW_REGION:
++    case SVGA_3D_CMD_DX_CLEAR_UA_VIEW_REGION:
+     case SVGA_3D_CMD_DX_DEFINE_DEPTHSTENCIL_VIEW_V2:
+     case SVGA_3D_CMD_DX_DEFINE_STREAMOUTPUT_WITH_MOB:
+     case SVGA_3D_CMD_DX_SET_SHADER_IFACE:
+diff --git i/hw/display/vmware_vga_dxvk.c w/hw/display/vmware_vga_dxvk.c
+index 1021cfc..5bad567 100644
+--- i/hw/display/vmware_vga_dxvk.c
++++ w/hw/display/vmware_vga_dxvk.c
+@@ -715,6 +715,7 @@ struct vmsvga3d_dxvk_surface_s {
+ #define VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_GS_SET_CONSTANT_BUFFERS1 122u
+ #define VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_PS_SET_CONSTANT_BUFFERS1 123u
+ #define VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_CS_SET_CONSTANT_BUFFERS1 124u
++#define VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_CLEAR_VIEW 132u
+ #define VMSVGA3D_DXVK_D3D11_USAGE_DEFAULT 0u
+ #define VMSVGA3D_DXVK_D3D11_USAGE_IMMUTABLE 1u
+ #define VMSVGA3D_DXVK_D3D11_USAGE_DYNAMIC 2u
+@@ -1133,6 +1134,9 @@ typedef int32_t (*VMSVGA3DDxvkD3D11CheckFeatureSupport)(
+     uint32_t feature_support_data_size);
+ typedef void (*VMSVGA3DDxvkD3D11ClearRenderTargetView)(
+     void *context, void *view, const float color[4]);
++typedef void (*VMSVGA3DDxvkD3D11ClearView)(
++    void *context1, void *view, const float color[4],
++    const SVGASignedRect *rects, uint32_t num_rects);
+ typedef void (*VMSVGA3DDxvkD3D11ClearUnorderedAccessViewUint)(
+     void *context, void *view, const uint32_t values[4]);
+ typedef void (*VMSVGA3DDxvkD3D11ClearUnorderedAccessViewFloat)(
+@@ -11766,6 +11770,58 @@ bool vmsvga3d_dxvk_d3d11_clear_render_target_view(
+ #endif
+ }
+ 
++static bool vmsvga3d_dxvk_d3d11_clear_view_region(
++    VMSVGA3DDxvk *dxvk, VMSVGA3DDxvkViewKind kind, uint32_t cid,
++    uint32_t view_id, const float color[4], const SVGASignedRect *rect)
++{
++#if defined(CONFIG_LINUX) && defined(__ELF__)
++    VMSVGA3DDxvkD3D11ClearView clear_view = NULL;
++    void *view;
++
++    if (!vmsvga3d_dxvk_ready(dxvk) || color == NULL || rect == NULL ||
++        !vmsvga3d_dxvk_d3d11_context1_acquire(dxvk) ||
++        dxvk->d3d11_context1 == NULL) {
++        return false;
++    }
++
++    view = vmsvga3d_dxvk_d3d11_view_object(dxvk, kind, cid, view_id);
++    if (view == NULL ||
++        !vmsvga3d_dxvk_get_method(
++            dxvk->d3d11_context1,
++            VMSVGA3D_DXVK_ID3D11DEVICECONTEXT1_CLEAR_VIEW,
++            &clear_view, sizeof(clear_view))) {
++        return false;
++    }
++
++    clear_view(dxvk->d3d11_context1, view, color, rect, 1u);
++    return true;
++#else
++    (void)dxvk;
++    (void)kind;
++    (void)cid;
++    (void)view_id;
++    (void)color;
++    (void)rect;
++    return false;
++#endif
++}
++
++bool vmsvga3d_dxvk_d3d11_clear_render_target_view_region(
++    VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t view_id,
++    const float color[4], const SVGASignedRect *rect)
++{
++    return vmsvga3d_dxvk_d3d11_clear_view_region(
++        dxvk, VMSVGA3D_DXVK_VIEW_RENDER_TARGET, cid, view_id, color, rect);
++}
++
++bool vmsvga3d_dxvk_d3d11_clear_uav_region(
++    VMSVGA3DDxvk *dxvk, uint32_t cid, uint32_t view_id,
++    const float color[4], const SVGASignedRect *rect)
++{
++    return vmsvga3d_dxvk_d3d11_clear_view_region(
++        dxvk, VMSVGA3D_DXVK_VIEW_UNORDERED_ACCESS, cid, view_id, color, rect);
++}
++
+ #if defined(CONFIG_LINUX) && defined(__ELF__)
+ static bool vmsvga3d_dxvk_d3d11_dsv_desc(
+     const VMSVGA3DD3D10DSVDesc *src, VMSVGA3DDxvkD3D11DSVDesc *dst)
+diff --git i/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
+index 774d300..a8dc8b2 100644
+--- i/hw/display/vmware_vga_vgpu10.c
++++ w/hw/display/vmware_vga_vgpu10.c
+@@ -11993,6 +11993,82 @@ static bool vmsvga3d_d3d10_rtv_changed_live(
+         s, entry->sid, subresource);
+ }
+ 
++static bool vmsvga3d_d3d10_rtv_region_changed_live(
++    struct vmsvga_state_s *s, uint32_t cid, SVGA3dRenderTargetViewId view_id,
++    const SVGA3dBox *box)
++{
++    SVGACOTableDXRTViewEntry *entry;
++    VMSVGA3DSurface *surface;
++    uint32_t subresource = 0;
++    uint32_t levels;
++    SVGA3dBox dirty;
++
++    if (view_id == SVGA3D_INVALID_ID || box == NULL) {
++        return true;
++    }
++    if (s == NULL || s->svga3d == NULL) {
++        return false;
++    }
++
++    entry = vmsvga3d_dx_cotable_entry_ptr(
++        s, cid, SVGA_COTABLE_RTVIEW, view_id);
++    if (entry == NULL || entry->sid == SVGA3D_INVALID_ID ||
++        entry->sid >= SVGA3D_MAX_SURFACE_IDS) {
++        return false;
++    }
++
++    surface = s->svga3d->surfaces[entry->sid];
++    if (surface == NULL || surface->mips == NULL || surface->mip_count == 0) {
++        return false;
++    }
++
++    levels = surface->face[0].numMipLevels;
++    switch (entry->resourceDimension) {
++    case SVGA3D_RESOURCE_BUFFER:
++        subresource = 0;
++        break;
++    case SVGA3D_RESOURCE_TEXTURE1D:
++    case SVGA3D_RESOURCE_TEXTURE2D:
++        if (levels == 0) {
++            return false;
++        }
++        if (surface->array_elements <= 1) {
++            subresource = entry->desc.tex.mipSlice;
++        } else {
++            if (entry->desc.tex.firstArraySlice >
++                (UINT32_MAX - entry->desc.tex.mipSlice) / levels) {
++                return false;
++            }
++            subresource = entry->desc.tex.firstArraySlice * levels +
++                          entry->desc.tex.mipSlice;
++        }
++        break;
++    case SVGA3D_RESOURCE_TEXTURE3D:
++        subresource = entry->desc.tex3D.mipSlice;
++        break;
++    case SVGA3D_RESOURCE_TEXTURECUBE:
++        if (levels == 0) {
++            return false;
++        }
++        if (entry->desc.tex.firstArraySlice >
++            (UINT32_MAX - entry->desc.tex.mipSlice) / levels) {
++            return false;
++        }
++        subresource = entry->desc.tex.firstArraySlice * levels +
++                      entry->desc.tex.mipSlice;
++        break;
++    default:
++        return true;
++    }
++
++    dirty = *box;
++    dirty.z = 0;
++    dirty.d = subresource < surface->mip_count
++                  ? MAX(1u, surface->mips[subresource].size.depth)
++                  : 1u;
++    return vmsvga3d_surface_changed_live(s, entry->sid, subresource, &dirty);
++}
++
+ static bool vmsvga3d_d3d10_dsv_changed_live(
+     struct vmsvga_state_s *s, uint32_t cid, SVGA3dDepthStencilViewId view_id,
+     bool invalidate_shadow)
+@@ -16913,6 +16989,62 @@ static bool vmsvga3d_d3d10_command(struct vmsvga_state_s *s,
+           return vmsvga3d_d3d10_clear_rtv_live(s, cid, &command);
+       }
+ 
++    case SVGA_3D_CMD_DX_CLEAR_RENDERTARGET_VIEW_REGION: {
++          /* Public vmwgfx headers name 1270/1271 DEAD13/DEAD14; Windows
++           * vm3dum64_10 emits 44-byte {viewId, SVGA3dRGBAFloat, SVGA3dBox}
++           * for ID3D11DeviceContext1::ClearView.  box.z/box.d are ignored
++           * per D3D11.1 ClearView semantics (rects apply to all view slices). */
++          struct {
++              uint32_t renderTargetViewId;
++              SVGA3dRGBAFloat rgba;
++              SVGA3dBox box;
++          } command;
++          VMSVGA3DDXContext *context;
++          SVGASignedRect rect;
++          float color[4];
++          uint64_t right64;
++          uint64_t bottom64;
++
++          if (size < sizeof(command) ||
++              !vmsvga3d_dx_level_supported(s, VMSVGA3D_D3D10_LEVEL_10_0)) {
++              return false;
++          }
++          memcpy(&command, payload, sizeof(command));
++          context = vmsvga3d_dx_context(s, cid);
++          if (context == NULL ||
++              command.renderTargetViewId >=
++                  context->cotables[SVGA_COTABLE_RTVIEW].capacity_entries ||
++              !vmsvga3d_d3d10_rtv_realize_live(
++                  s, cid, command.renderTargetViewId)) {
++              return false;
++          }
++          if (command.box.w == 0 || command.box.h == 0 ||
++              command.box.x > (uint32_t)INT32_MAX ||
++              command.box.y > (uint32_t)INT32_MAX) {
++              return true;
++          }
++          right64 = (uint64_t)command.box.x + (uint64_t)command.box.w;
++          bottom64 = (uint64_t)command.box.y + (uint64_t)command.box.h;
++          rect.left = (int32_t)command.box.x;
++          rect.top = (int32_t)command.box.y;
++          rect.right = right64 > (uint64_t)INT32_MAX ? INT32_MAX : (int32_t)right64;
++          rect.bottom = bottom64 > (uint64_t)INT32_MAX ? INT32_MAX : (int32_t)bottom64;
++          if (rect.right <= rect.left || rect.bottom <= rect.top) {
++              return true;
++          }
++          color[0] = command.rgba.r;
++          color[1] = command.rgba.g;
++          color[2] = command.rgba.b;
++          color[3] = command.rgba.a;
++          if (!vmsvga3d_dxvk_d3d11_clear_render_target_view_region(
++                  s->dxvk, cid, command.renderTargetViewId, color, &rect)) {
++              return false;
++          }
++          (void)vmsvga3d_d3d10_rtv_region_changed_live(
++              s, cid, command.renderTargetViewId, &command.box);
++          return true;
++      }
++
+     case SVGA_3D_CMD_DX_CLEAR_DEPTHSTENCIL_VIEW: {
+           SVGA3dCmdDXClearDepthStencilView command;
+ 
+diff --git i/hw/display/vmware_vga_vgpu11.c w/hw/display/vmware_vga_vgpu11.c
+index 9895534..7b928f9 100644
+--- i/hw/display/vmware_vga_vgpu11.c
++++ w/hw/display/vmware_vga_vgpu11.c
+@@ -2061,6 +2061,96 @@ static bool vmsvga3d_d3d11_command(struct vmsvga_state_s *s,
+                VMSVGA3D_D3D11_LEVEL_INVALID;
+     }
+ 
++    case SVGA_3D_CMD_DX_CLEAR_UA_VIEW_REGION: {
++        /* 44-byte {uaViewId, SVGA3dRGBAFloat, SVGA3dBox} for ClearView on UAV.
++         * box.z/box.d are ignored per D3D11.1 ClearView semantics. */
++        struct {
++            uint32_t uaViewId;
++            SVGA3dRGBAFloat rgba;
++            SVGA3dBox box;
++        } command;
++        SVGACOTableDXUAViewEntry *entry;
++        VMSVGA3DDxvkSurface *surface;
++        uint32_t array_elements;
++        SVGASignedRect rect;
++        float color[4];
++        uint64_t right64;
++        uint64_t bottom64;
++
++        if (size < sizeof(command)) {
++            return false;
++        }
++        memcpy(&command, payload, sizeof(command));
++        if (command.uaViewId >=
++            context->cotables[SVGA_COTABLE_UAVIEW].capacity_entries) {
++            return false;
++        }
++        entry = vmsvga3d_dx_cotable_entry_ptr(
++            s, cid, SVGA_COTABLE_UAVIEW, command.uaViewId);
++        if (entry == NULL ||
++            !vmsvga3d_d3d11_uav_surface_live(
++                s, entry, &surface, &array_elements) ||
++            vmsvga3d_d3d11_uav_ensure_live(
++                s->dxvk, cid, command.uaViewId, surface, entry,
++                array_elements) == VMSVGA3D_D3D11_LEVEL_INVALID) {
++            return false;
++        }
++        if (command.box.w == 0 || command.box.h == 0 ||
++            command.box.x > (uint32_t)INT32_MAX ||
++            command.box.y > (uint32_t)INT32_MAX) {
++            return true;
++        }
++        right64 = (uint64_t)command.box.x + (uint64_t)command.box.w;
++        bottom64 = (uint64_t)command.box.y + (uint64_t)command.box.h;
++        rect.left = (int32_t)command.box.x;
++        rect.top = (int32_t)command.box.y;
++        rect.right = right64 > (uint64_t)INT32_MAX ? INT32_MAX : (int32_t)right64;
++        rect.bottom = bottom64 > (uint64_t)INT32_MAX ? INT32_MAX : (int32_t)bottom64;
++        if (rect.right <= rect.left || rect.bottom <= rect.top) {
++            return true;
++        }
++        color[0] = command.rgba.r;
++        color[1] = command.rgba.g;
++        color[2] = command.rgba.b;
++        color[3] = command.rgba.a;
++        if (!vmsvga3d_dxvk_d3d11_clear_uav_region(
++                s->dxvk, cid, command.uaViewId, color, &rect)) {
++            return false;
++        }
++        if (entry->sid < SVGA3D_MAX_SURFACE_IDS &&
++            s->svga3d->surfaces[entry->sid] != NULL) {
++            VMSVGA3DSurface *uav_surf = s->svga3d->surfaces[entry->sid];
++            uint32_t levels = uav_surf->face[0].numMipLevels;
++            uint32_t subresource = 0;
++            SVGA3dBox dirty = command.box;
++            if (entry->resourceDimension == SVGA3D_RESOURCE_TEXTURE1D ||
++                entry->resourceDimension == SVGA3D_RESOURCE_TEXTURE2D ||
++                entry->resourceDimension == SVGA3D_RESOURCE_TEXTURECUBE) {
++                if (levels > 0) {
++                    subresource = uav_surf->array_elements <= 1
++                                      ? entry->desc.tex.mipSlice
++                                      : entry->desc.tex.firstArraySlice * levels +
++                                            entry->desc.tex.mipSlice;
++                }
++            } else if (entry->resourceDimension == SVGA3D_RESOURCE_TEXTURE3D) {
++                subresource = entry->desc.tex3D.mipSlice;
++            }
++            dirty.z = 0;
++            dirty.d = (uav_surf->mips != NULL &&
++                       subresource < uav_surf->mip_count)
++                          ? MAX(1u, uav_surf->mips[subresource].size.depth)
++                          : 1u;
++            if (entry->resourceDimension == SVGA3D_RESOURCE_BUFFER) {
++                (void)vmsvga3d_d3d10_surface_changed_full_live(
++                    s, entry->sid, 0);
++            } else {
++                (void)vmsvga3d_surface_changed_live(
++                    s, entry->sid, subresource, &dirty);
++            }
++        }
++        return true;
++    }
++
+     case SVGA_3D_CMD_DX_COPY_STRUCTURE_COUNT: {
+         SVGA3dCmdDXCopyStructureCount command;
+         VMSVGA3DD3D11CopyStructureCountPlan plan;

@@ -1,0 +1,106 @@
+vmvga: opt-in devcap overrides (VMVGA_DEVCAP_OVERRIDE)
+
+VMware's Windows 10/11 D3D10/11 user-mode driver (vm3dum64_10.dll,
+9.17.11) works out the feature levels it offers by checking the device
+caps against a fixed table: every D3D10 format must have at least its
+VMware capability mask. vmvga starts from VMware's masks but removes
+bits the host backend doesn't confirm. With DXVK on RADV that leaves
+SVGA3D_DEVCAP_DXFMT_R32G32B32_{TYPELESS,FLOAT,UINT,SINT} (148-151)
+without VOLUME and DXFMT_R8G8_B8G8_UNORM / G8R8_G8B8_UNORM (198, 199)
+at 0, so the driver rejects 10_0 through 11_1 and reports no D3D10/11
+DDI versions at all (GetSupportedVersions count 0): D3D11 falls back to
+10level9.
+
+VMVGA_DEVCAP_OVERRIDE="index=value,..." in QEMU's environment replaces
+those devcap answers after vmvga's own qualification. Off by default:
+it claims support the host may not have, and a guest that really uses
+such a format (RGB32 3D textures, the packed 4:2:2 formats) can fail.
+With 148=0xe1,149=0x1e3,150=0x1e3,151=0x1e3,198=0xe3,199=0xe3 (VMware's
+values), plus 0013's VIDEO_BLT and WDDM 1.3 through 0012, a Windows 11
+guest gets D3D11 feature level 11_0 (docs/windows11.md).
+
+diff --git a/hw/display/vmware_vga_3d.c b/hw/display/vmware_vga_3d.c
+index a15f33f..08a192b 100644
+--- a/hw/display/vmware_vga_3d.c
++++ b/hw/display/vmware_vga_3d.c
+@@ -20707,8 +20707,79 @@ static uint32_t vmsvga3d_dx_devcap_canonical_caps(
+     }
+ }
+ 
++static uint32_t vmsvga3d_get_devcap_live(struct vmsvga_state_s *s,
++                                           uint32_t index);
++
++/*
++ * Opt-in devcap overrides: VMVGA_DEVCAP_OVERRIDE="index=value,..." (decimal
++ * or 0x indexes and values), applied after vmvga's own qualification against
++ * the host backend. VMware's Windows 10/11 D3D10/11 UMD (9.17.11) requires
++ * every D3D10 format at its VMware value before it offers feature level
++ * 10_0 or higher; the host's DXVK may not support some of them (e.g. RGB32
++ * 3D textures, the packed 4:2:2 formats), and then the guest gets no
++ * D3D10/11 at all. Overriding claims support the host may not have: a
++ * guest that really uses such a format can fail. See docs/windows11.md.
++ */
++#define VMSVGA3D_DEVCAP_OVERRIDES 32
++static uint32_t vmsvga3d_devcap_override_index[VMSVGA3D_DEVCAP_OVERRIDES];
++static uint32_t vmsvga3d_devcap_override_value[VMSVGA3D_DEVCAP_OVERRIDES];
++static int vmsvga3d_devcap_override_count = -1;
++
++static void vmsvga3d_devcap_override_parse(void)
++{
++    const char *env = getenv("VMVGA_DEVCAP_OVERRIDE");
++    char *copy, *save = NULL, *item;
++
++    vmsvga3d_devcap_override_count = 0;
++    if (env == NULL || *env == 0) {
++        return;
++    }
++    copy = g_strdup(env);
++    for (item = strtok_r(copy, ",; ", &save); item != NULL &&
++         vmsvga3d_devcap_override_count < VMSVGA3D_DEVCAP_OVERRIDES;
++         item = strtok_r(NULL, ",; ", &save)) {
++        char *eq = strchr(item, '=');
++        unsigned long index;
++
++        if (eq == NULL) {
++            continue;
++        }
++        *eq = 0;
++        index = strtoul(item, NULL, 0);
++        if (index >= SVGA3D_DEVCAP_MAX) {
++            continue;
++        }
++        vmsvga3d_devcap_override_index[vmsvga3d_devcap_override_count] =
++            (uint32_t)index;
++        vmsvga3d_devcap_override_value[vmsvga3d_devcap_override_count] =
++            (uint32_t)strtoul(eq + 1, NULL, 0);
++        fprintf(stderr, "VMVGA: devcap override %lu = 0x%x\n", index,
++                vmsvga3d_devcap_override_value[vmsvga3d_devcap_override_count]);
++        vmsvga3d_devcap_override_count++;
++    }
++    g_free(copy);
++}
++
+ static uint32_t vmsvga3d_get_devcap(struct vmsvga_state_s *s,
+-                                      uint32_t index)
++                                    uint32_t index)
++{
++    uint32_t value = vmsvga3d_get_devcap_live(s, index);
++
++    if (vmsvga3d_devcap_override_count < 0) {
++        vmsvga3d_devcap_override_parse();
++    }
++    for (int i = 0; i < vmsvga3d_devcap_override_count; i++) {
++        if (vmsvga3d_devcap_override_index[i] == index &&
++            (index < SVGA3D_DEVCAP_DXCONTEXT ||
++             (s != NULL && s->svga3d_dx_capable))) {
++            return vmsvga3d_devcap_override_value[i];
++        }
++    }
++    return value;
++}
++
++static uint32_t vmsvga3d_get_devcap_live(struct vmsvga_state_s *s,
++                                           uint32_t index)
+ {
+     SVGA3dSurfaceFormat format;
+     VMSVGA3DD3D10Format dx_format;

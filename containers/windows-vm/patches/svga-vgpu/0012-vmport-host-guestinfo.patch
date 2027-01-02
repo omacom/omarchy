@@ -1,0 +1,80 @@
+vmport: let the host provide guestinfo values (VMVGA_GUESTINFO)
+
+VMware's Windows 10/11 SVGA driver (9.17) asks the host for its feature
+switches over GuestRPC: guestinfo.svga.wddm.enableDX11DDI,
+enable10_1FeatureLevel, enable11FeatureLevel, enableDX11_1_DDI,
+enableWDDMv2_0ForDX9 and more. vmport answered "No value found" to all
+of them, so the driver stayed on its D3D9-only path (WDDM 1.1, DDI 9Ex,
+feature level 9_3) although vmvga advertises SVGA_CAP_DX, DXCONTEXT,
+SM4.1 and SM5.
+
+VMVGA_GUESTINFO="key=value;..." in QEMU's environment now preloads such
+values (keys with or without the "guestinfo." prefix). Values the guest
+sets itself still take precedence.
+
+diff --git a/hw/i386/vmport.c b/hw/i386/vmport.c
+index 068a0c2..194ba97 100644
+--- a/hw/i386/vmport.c
++++ b/hw/i386/vmport.c
+@@ -460,6 +460,51 @@ static void vmport_guestrpc_set_reply(VMPortGuestRPCChannel *channel,
+     channel->state.reply_pos = 0;
+ }
+ 
++/*
++ * Host-provided guestinfo values, as a VMware host sets them in the .vmx
++ * (guestinfo.<key> = "<value>"). VMware's WDDM driver reads its feature
++ * switches this way, e.g. guestinfo.svga.wddm.enableDX11DDI: without them it
++ * stays on the D3D9-only (WDDM 1.1, feature level 9_3) path even when the
++ * device advertises SVGA_CAP_DX.
++ *
++ *   VMVGA_GUESTINFO="svga.wddm.enableDX11DDI=TRUE;svga.wddm.enable11FeatureLevel=TRUE"
++ *
++ * Keys may be given with or without the "guestinfo." prefix. Values the
++ * guest sets itself (info-set) take precedence.
++ */
++static GHashTable *vmport_host_guestinfo(void)
++{
++    static GHashTable *table;
++    const char *env;
++    char **items;
++
++    if (table) {
++        return table;
++    }
++    table = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
++    env = getenv("VMVGA_GUESTINFO");
++    if (!env || !*env) {
++        return table;
++    }
++    items = g_strsplit(env, ";", -1);
++    for (char **it = items; *it; it++) {
++        char *item = g_strstrip(*it);
++        char *eq = strchr(item, '=');
++
++        if (!eq || eq == item) {
++            continue;
++        }
++        *eq = 0;
++        g_hash_table_replace(table,
++                             g_str_has_prefix(item, "guestinfo.")
++                                 ? g_strdup(item)
++                                 : g_strconcat("guestinfo.", item, NULL),
++                             g_strdup(eq + 1));
++    }
++    g_strfreev(items);
++    return table;
++}
++
+ static const char *vmport_guestrpc_guestinfo_override(const char *key)
+ {
+     if (vmport_guestrpc_enable_vm3d_logging) {
+@@ -510,6 +555,9 @@ static void vmport_guestrpc_finish_request(VMPortState *s,
+             if (!value && s->guestinfo) {
+                 value = g_hash_table_lookup(s->guestinfo, key);
+             }
++            if (!value) {
++                value = g_hash_table_lookup(vmport_host_guestinfo(), key);
++            }
+             if (value) {
+                 vmport_guestrpc_set_reply(channel,
+                                           g_strdup_printf("1 %s", value));

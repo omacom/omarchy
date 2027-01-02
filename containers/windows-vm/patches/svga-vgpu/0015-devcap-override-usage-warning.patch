@@ -1,0 +1,82 @@
+vmvga: warn when a guest uses a format whose devcap is overridden
+
+VMVGA_DEVCAP_OVERRIDE (0014) makes vmvga report format support the host
+backend didn't confirm (Windows 11 + VMware 9.17: R32G32B32_* as 3D
+textures, R8G8_B8G8 / G8R8_G8B8, so that the D3D10/11 UMD offers feature
+level 11_0). Whether a guest program then really relies on one of those
+formats was invisible. Now the first surface defined in each overridden
+format (and the first 3D one) is reported on stderr:
+
+  VMVGA: guest uses overridden format N (devcap M): surface sid=... WxHxD
+  flags=...; the host didn't confirm this, expect errors with it
+
+Nothing changes without VMVGA_DEVCAP_OVERRIDE. Unigine Heaven 4.0 and
+Valley 1.0 (D3D11 and D3D9 through the DX path) trigger no warning.
+
+--- a/hw/display/vmware_vga_3d.c
++++ b/hw/display/vmware_vga_3d.c
+@@ -3949,6 +3949,10 @@
+         state->surface_bytes, redefined ? 1u : 0u);
+ }
+ 
++static void vmsvga3d_devcap_override_check_surface(
++    uint32_t sid, SVGA3dSurfaceAllFlags surface_flags,
++    SVGA3dSurfaceFormat format, const SVGA3dSize *size);
++
+ static bool vmsvga3d_gb_surface_define_live(
+     struct vmsvga_state_s *s, uint32_t sid,
+     SVGA3dSurfaceAllFlags surface_flags, SVGA3dSurfaceFormat format,
+@@ -3971,6 +3975,8 @@
+                           "GB-SURFACE result=REJECT reason=ARGS sid=%u", sid);
+         return false;
+     }
++    vmsvga3d_devcap_override_check_surface(sid, surface_flags, format,
++                                           base_size);
+ 
+     if ((surface_flags & SVGA3D_SURFACE_SCREENTARGET) != 0 &&
+         !s->screen_defined && s->screen_preseed_base == NULL) {
+@@ -20760,6 +20766,44 @@
+     g_free(copy);
+ }
+ 
++/*
++ * With VMVGA_DEVCAP_OVERRIDE, say once per format (and once more for 3D)
++ * when the guest really defines a surface in a format whose devcap was
++ * overridden: from then on it relies on support vmvga/DXVK didn't confirm,
++ * so rendering errors involving that surface point here first.
++ */
++static void vmsvga3d_devcap_override_check_surface(
++    uint32_t sid, SVGA3dSurfaceAllFlags surface_flags,
++    SVGA3dSurfaceFormat format, const SVGA3dSize *size)
++{
++    static uint8_t warned[SVGA3D_FORMAT_MAX];
++    bool volume = size->depth > 1;
++
++    if (vmsvga3d_devcap_override_count < 0) {
++        vmsvga3d_devcap_override_parse();
++    }
++    if (vmsvga3d_devcap_override_count == 0 || format <= 0 ||
++        format >= SVGA3D_FORMAT_MAX ||
++        (warned[format] & (volume ? 2 : 1)) != 0) {
++        return;
++    }
++    for (int i = 0; i < vmsvga3d_devcap_override_count; i++) {
++        uint32_t index = vmsvga3d_devcap_override_index[i];
++
++        if (vmsvga3d_dx_devcap_format(index) == format) {
++            warned[format] |= volume ? 2 : 1;
++            fprintf(stderr,
++                    "VMVGA: guest uses overridden format %u (devcap %u): "
++                    "surface sid=%u %ux%ux%u flags=0x%" PRIx64
++                    "%s; the host didn't confirm this, expect errors with it\n",
++                    (unsigned)format, index, sid, size->width, size->height,
++                    size->depth, (uint64_t)surface_flags,
++                    volume ? " (3D texture)" : "");
++            return;
++        }
++    }
++}
++
+ static uint32_t vmsvga3d_get_devcap(struct vmsvga_state_s *s,
+                                     uint32_t index)
+ {

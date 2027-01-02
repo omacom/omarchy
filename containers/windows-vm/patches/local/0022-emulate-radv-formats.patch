@@ -1,0 +1,711 @@
+diff --git c/hw/display/vmware_vga_dxvk.c w/hw/display/vmware_vga_dxvk.c
+index 5bad567..ad1d311 100644
+--- c/hw/display/vmware_vga_dxvk.c
++++ w/hw/display/vmware_vga_dxvk.c
+@@ -401,6 +401,7 @@ struct vmsvga3d_dxvk_surface_s {
+     bool d3d9_has_bounce;
+ 
+     VMSVGA3DD3D10CreateDesc d3d11_desc;
++    uint8_t d3d11_format_emu;
+     void *d3d11_resource;
+     void *d3d11_readback_staging_2d;
+     uint32_t d3d11_readback_staging_width;
+@@ -2940,6 +2941,272 @@ static bool vmsvga3d_dxvk_d3d11_format_supports_advertised_multisample(
+     return any_global_msaa;
+ }
+ 
++
++#if defined(CONFIG_LINUX) && defined(__ELF__)
++typedef enum {
++    VMSVGA3D_DXVK_EMU_NONE = 0,
++    VMSVGA3D_DXVK_EMU_422_R8G8_B8G8 = 1,
++    VMSVGA3D_DXVK_EMU_422_G8R8_G8B8 = 2,
++    VMSVGA3D_DXVK_EMU_RGB32_TYPELESS = 3,
++    VMSVGA3D_DXVK_EMU_RGB32_FLOAT = 4,
++    VMSVGA3D_DXVK_EMU_RGB32_UINT = 5,
++    VMSVGA3D_DXVK_EMU_RGB32_SINT = 6,
++} VMSVGA3DDxvkFormatEmu;
++
++enum {
++    VMSVGA3D_DXVK_DXGI_R32G32B32A32_TYPELESS = 1,
++    VMSVGA3D_DXVK_DXGI_R32G32B32A32_FLOAT = 2,
++    VMSVGA3D_DXVK_DXGI_R32G32B32A32_UINT = 3,
++    VMSVGA3D_DXVK_DXGI_R32G32B32A32_SINT = 4,
++    VMSVGA3D_DXVK_DXGI_R32G32B32_TYPELESS = 5,
++    VMSVGA3D_DXVK_DXGI_R32G32B32_FLOAT = 6,
++    VMSVGA3D_DXVK_DXGI_R32G32B32_UINT = 7,
++    VMSVGA3D_DXVK_DXGI_R32G32B32_SINT = 8,
++    VMSVGA3D_DXVK_DXGI_R8G8B8A8_UNORM_EMU = 28,
++    VMSVGA3D_DXVK_DXGI_R8G8_B8G8_UNORM = 68,
++    VMSVGA3D_DXVK_DXGI_G8R8_G8B8_UNORM = 69,
++};
++
++static uint8_t vmsvga3d_dxvk_emu_for_texture_format(
++    uint32_t resource_dimension, uint32_t dxgi_format, uint32_t typed_hint)
++{
++    /* Never emulate buffers: RGB32 vertex buffers and typed buffer SRVs work
++     * natively on RADV and must keep their 12-byte element layout. */
++    if (resource_dimension == VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_BUFFER) {
++        return VMSVGA3D_DXVK_EMU_NONE;
++    }
++    switch (dxgi_format) {
++    case VMSVGA3D_DXVK_DXGI_R8G8_B8G8_UNORM:
++        return VMSVGA3D_DXVK_EMU_422_R8G8_B8G8;
++    case VMSVGA3D_DXVK_DXGI_G8R8_G8B8_UNORM:
++        return VMSVGA3D_DXVK_EMU_422_G8R8_G8B8;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_TYPELESS:
++        /* vgpu10 normalizes typed RGB32 textures to TYPELESS while keeping the
++         * guest's concrete format in readback_format; use that hint to choose
++         * integer 1 vs float 1.0f alpha padding. */
++        if (typed_hint == VMSVGA3D_DXVK_DXGI_R32G32B32_UINT) {
++            return VMSVGA3D_DXVK_EMU_RGB32_UINT;
++        }
++        if (typed_hint == VMSVGA3D_DXVK_DXGI_R32G32B32_SINT) {
++            return VMSVGA3D_DXVK_EMU_RGB32_SINT;
++        }
++        if (typed_hint == VMSVGA3D_DXVK_DXGI_R32G32B32_FLOAT) {
++            return VMSVGA3D_DXVK_EMU_RGB32_FLOAT;
++        }
++        return VMSVGA3D_DXVK_EMU_RGB32_TYPELESS;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_FLOAT:
++        return VMSVGA3D_DXVK_EMU_RGB32_FLOAT;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_UINT:
++        return VMSVGA3D_DXVK_EMU_RGB32_UINT;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_SINT:
++        return VMSVGA3D_DXVK_EMU_RGB32_SINT;
++    default:
++        return VMSVGA3D_DXVK_EMU_NONE;
++    }
++}
++
++static bool vmsvga3d_dxvk_emu_is_422(uint8_t emu)
++{
++    return emu == VMSVGA3D_DXVK_EMU_422_R8G8_B8G8 ||
++           emu == VMSVGA3D_DXVK_EMU_422_G8R8_G8B8;
++}
++
++static uint32_t vmsvga3d_dxvk_emu_native_format(uint8_t emu)
++{
++    switch (emu) {
++    case VMSVGA3D_DXVK_EMU_422_R8G8_B8G8:
++    case VMSVGA3D_DXVK_EMU_422_G8R8_G8B8:
++        return VMSVGA3D_DXVK_DXGI_R8G8B8A8_UNORM_EMU;
++    case VMSVGA3D_DXVK_EMU_RGB32_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_TYPELESS;
++    case VMSVGA3D_DXVK_EMU_RGB32_FLOAT:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_FLOAT;
++    case VMSVGA3D_DXVK_EMU_RGB32_UINT:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_UINT;
++    case VMSVGA3D_DXVK_EMU_RGB32_SINT:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_SINT;
++    default:
++        return 0;
++    }
++}
++
++static uint32_t vmsvga3d_dxvk_emu_staging_format(uint8_t emu)
++{
++    if (emu == VMSVGA3D_DXVK_EMU_RGB32_TYPELESS) {
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_FLOAT;
++    }
++    return vmsvga3d_dxvk_emu_native_format(emu);
++}
++
++static uint32_t vmsvga3d_dxvk_emu_remap_srv_format(
++    uint8_t emu, uint32_t srv_format)
++{
++    if (emu == VMSVGA3D_DXVK_EMU_NONE) {
++        return srv_format;
++    }
++    switch (srv_format) {
++    case VMSVGA3D_DXVK_DXGI_R8G8_B8G8_UNORM:
++    case VMSVGA3D_DXVK_DXGI_G8R8_G8B8_UNORM:
++        return VMSVGA3D_DXVK_DXGI_R8G8B8A8_UNORM_EMU;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_TYPELESS:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_TYPELESS;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_FLOAT:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_FLOAT;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_UINT:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_UINT;
++    case VMSVGA3D_DXVK_DXGI_R32G32B32_SINT:
++        return VMSVGA3D_DXVK_DXGI_R32G32B32A32_SINT;
++    default:
++        return srv_format;
++    }
++}
++
++static uint32_t vmsvga3d_dxvk_emu_native_bpp(uint8_t emu)
++{
++    return vmsvga3d_dxvk_emu_is_422(emu) ? 4u : 16u;
++}
++
++static uint32_t vmsvga3d_dxvk_emu_guest_row_bytes(
++    uint8_t emu, uint32_t width_px)
++{
++    if (vmsvga3d_dxvk_emu_is_422(emu)) {
++        return ((width_px + 1u) >> 1) * 4u;
++    }
++    return width_px * 12u;
++}
++
++static void vmsvga3d_dxvk_emu_expand_row(
++    uint8_t emu, uint8_t *dst, const uint8_t *src, uint32_t width_px)
++{
++    uint32_t x;
++
++    if (emu == VMSVGA3D_DXVK_EMU_422_R8G8_B8G8) {
++        /* Verified against Windows WARP: {b0,b1,b2,b3} ->
++         * even=(b0,b1,b2,0xFF), odd=(b0,b3,b2,0xFF). */
++        for (x = 0; x < width_px; x += 2u) {
++            const uint8_t *blk = src + (size_t)(x >> 1) * 4u;
++            uint8_t *p0 = dst + (size_t)x * 4u;
++            p0[0] = blk[0];
++            p0[1] = blk[1];
++            p0[2] = blk[2];
++            p0[3] = 0xFFu;
++            if (x + 1u < width_px) {
++                uint8_t *p1 = p0 + 4;
++                p1[0] = blk[0];
++                p1[1] = blk[3];
++                p1[2] = blk[2];
++                p1[3] = 0xFFu;
++            }
++        }
++    } else if (emu == VMSVGA3D_DXVK_EMU_422_G8R8_G8B8) {
++        /* Verified against Windows WARP: {b0,b1,b2,b3} ->
++         * even=(b1,b0,b3,0xFF), odd=(b1,b2,b3,0xFF). */
++        for (x = 0; x < width_px; x += 2u) {
++            const uint8_t *blk = src + (size_t)(x >> 1) * 4u;
++            uint8_t *p0 = dst + (size_t)x * 4u;
++            p0[0] = blk[1];
++            p0[1] = blk[0];
++            p0[2] = blk[3];
++            p0[3] = 0xFFu;
++            if (x + 1u < width_px) {
++                uint8_t *p1 = p0 + 4;
++                p1[0] = blk[1];
++                p1[1] = blk[2];
++                p1[2] = blk[3];
++                p1[3] = 0xFFu;
++            }
++        }
++    } else {
++        /* RGB32_* -> RGBA32_*: pad alpha with 1.0f for FLOAT/TYPELESS,
++         * integer 1 for UINT/SINT.  (A TYPELESS RGB32 later viewed as
++         * UINT/SINT whose shader reads .w will see 0x3F800000; D3D11 views
++         * have no component swizzle.) */
++        uint32_t pad = (emu == VMSVGA3D_DXVK_EMU_RGB32_UINT ||
++                        emu == VMSVGA3D_DXVK_EMU_RGB32_SINT)
++                           ? 1u
++                           : 0x3F800000u;
++        for (x = 0; x < width_px; x++) {
++            uint8_t *p = dst + (size_t)x * 16u;
++            memcpy(p, src + (size_t)x * 12u, 12u);
++            memcpy(p + 12u, &pad, 4u);
++        }
++    }
++}
++
++static void vmsvga3d_dxvk_emu_pack_row(
++    uint8_t emu, uint8_t *dst, const uint8_t *src, uint32_t width_px)
++{
++    uint32_t x;
++
++    if (emu == VMSVGA3D_DXVK_EMU_422_R8G8_B8G8) {
++        for (x = 0; x < width_px; x += 2u) {
++            const uint8_t *p0 = src + (size_t)x * 4u;
++            uint8_t *blk = dst + (size_t)(x >> 1) * 4u;
++            blk[0] = p0[0];
++            blk[1] = p0[1];
++            blk[2] = p0[2];
++            blk[3] = (x + 1u < width_px) ? p0[5] : 0u;
++        }
++    } else if (emu == VMSVGA3D_DXVK_EMU_422_G8R8_G8B8) {
++        for (x = 0; x < width_px; x += 2u) {
++            const uint8_t *p0 = src + (size_t)x * 4u;
++            uint8_t *blk = dst + (size_t)(x >> 1) * 4u;
++            blk[0] = p0[1];
++            blk[1] = p0[0];
++            blk[2] = (x + 1u < width_px) ? p0[5] : 0u;
++            blk[3] = p0[2];
++        }
++    } else {
++        for (x = 0; x < width_px; x++) {
++            memcpy(dst + (size_t)x * 12u, src + (size_t)x * 16u, 12u);
++        }
++    }
++}
++
++static uint8_t *vmsvga3d_dxvk_emu_expand_box_alloc(
++    uint8_t emu, const uint8_t *src, uint32_t src_row_pitch,
++    uint32_t src_depth_pitch, uint32_t width_px, uint32_t height,
++    uint32_t depth, uint32_t *out_row_pitch, uint32_t *out_depth_pitch)
++{
++    uint32_t nat_bpp = vmsvga3d_dxvk_emu_native_bpp(emu);
++    uint64_t nat_row = (uint64_t)width_px * nat_bpp;
++    uint64_t nat_slice = nat_row * height;
++    uint64_t total = nat_slice * depth;
++    uint8_t *buf;
++    uint32_t z;
++    uint32_t y;
++
++    if (width_px == 0 || height == 0 || depth == 0 ||
++        nat_row > UINT32_MAX || nat_slice > UINT32_MAX ||
++        total == 0 || total > SIZE_MAX) {
++        return NULL;
++    }
++    buf = g_try_malloc((size_t)total);
++    if (buf == NULL) {
++        static bool oom_logged;
++        if (!oom_logged) {
++            fprintf(stderr, "VMVGA: format emu upload alloc failed (%" PRIu64 " bytes)\n",
++                    total);
++            oom_logged = true;
++        }
++        return NULL;
++    }
++    for (z = 0; z < depth; z++) {
++        const uint8_t *src_plane =
++            src + (size_t)z * (depth > 1u ? src_depth_pitch : 0u);
++        uint8_t *dst_plane = buf + (size_t)z * (size_t)nat_slice;
++        for (y = 0; y < height; y++) {
++            vmsvga3d_dxvk_emu_expand_row(
++                emu, dst_plane + (size_t)y * (size_t)nat_row,
++                src_plane + (size_t)y * src_row_pitch, width_px);
++        }
++    }
++    *out_row_pitch = (uint32_t)nat_row;
++    *out_depth_pitch = (uint32_t)nat_slice;
++    return buf;
++}
++#endif
++
+ uint32_t vmsvga3d_dxvk_d3d11_qualify_format_caps(
+     const VMSVGA3DDxvk *dxvk, uint32_t format, bool include_8x, uint32_t caps)
+ {
+@@ -2956,10 +3223,35 @@ uint32_t vmsvga3d_dxvk_d3d11_qualify_format_caps(
+     entry = vmsvga3d_dxvk_vtable_entry(
+         dxvk->d3d11_device, VMSVGA3D_DXVK_ID3D11DEVICE_CHECK_FORMAT_SUPPORT);
+     memcpy(&check_format_support, &entry, sizeof(check_format_support));
+-    if (check_format_support == NULL ||
+-        check_format_support(dxvk->d3d11_device, format, &support) < 0) {
++    if (check_format_support == NULL) {
+         return 0;
+     }
++    {
++        uint8_t emu = vmsvga3d_dxvk_emu_for_texture_format(
++            VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_TEXTURE2D, format, 0);
++        if (emu != VMSVGA3D_DXVK_EMU_NONE) {
++            uint32_t sub_fmt = vmsvga3d_dxvk_emu_native_format(emu);
++            uint32_t sub_support = 0;
++            uint32_t nat_support = 0;
++            if (check_format_support(dxvk->d3d11_device, sub_fmt,
++                                     &sub_support) < 0) {
++                return 0;
++            }
++            if (!vmsvga3d_dxvk_emu_is_422(emu)) {
++                (void)check_format_support(dxvk->d3d11_device, format,
++                                           &nat_support);
++            }
++            /* Texture operations use the emulated substitute format; vertex
++             * buffers stay native on RADV and are qualified directly. */
++            support = (sub_support &
++                       ~VMSVGA3D_DXVK_D3D11_FORMAT_SUPPORT_IA_VERTEX_BUFFER) |
++                      (nat_support &
++                       VMSVGA3D_DXVK_D3D11_FORMAT_SUPPORT_IA_VERTEX_BUFFER);
++        } else if (check_format_support(dxvk->d3d11_device, format,
++                                        &support) < 0) {
++            return 0;
++        }
++    }
+ 
+     /*
+      * DXFMT devcap values are VMware's own compact capability masks, not
+@@ -3662,6 +3954,7 @@ static void vmsvga3d_dxvk_surface_evict_d3d11(
+     surface->d3d11_shadow_readback_subresource = 0;
+     surface->d3d11_shadow_readback_pending = false;
+     memset(&surface->d3d11_desc, 0, sizeof(surface->d3d11_desc));
++    surface->d3d11_format_emu = 0;
+     surface->d3d11_resident = false;
+ }
+ 
+@@ -4352,6 +4645,10 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+                                                          ? initial_data
+                                                          : NULL;
+     void *resource = NULL;
++    uint8_t emu = VMSVGA3D_DXVK_EMU_NONE;
++    uint32_t create_format;
++    VMSVGA3DDxvkSubresourceData *emu_subs = NULL;
++    uint8_t **emu_bufs = NULL;
+     int32_t result;
+     uint32_t i;
+ 
+@@ -4381,6 +4678,68 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+         }
+     }
+ 
++    emu = vmsvga3d_dxvk_emu_for_texture_format(
++        resource_desc->resource_dimension, resource_desc->format,
++        resource_desc->readback_format);
++    if (emu == VMSVGA3D_DXVK_EMU_NONE) {
++        create_format = resource_desc->format;
++    } else if (resource_desc->format == VMSVGA3D_DXVK_DXGI_R32G32B32_TYPELESS) {
++        create_format = VMSVGA3D_DXVK_DXGI_R32G32B32A32_TYPELESS;
++    } else {
++        create_format = vmsvga3d_dxvk_emu_native_format(emu);
++    }
++
++    if (emu != VMSVGA3D_DXVK_EMU_NONE && initial_data_count != 0) {
++        if (resource_desc->mip_levels == 0) {
++            return false;
++        }
++        emu_subs = g_try_new0(VMSVGA3DDxvkSubresourceData, initial_data_count);
++        emu_bufs = g_try_new0(uint8_t *, initial_data_count);
++        if (emu_subs == NULL || emu_bufs == NULL) {
++            g_free(emu_subs);
++            g_free(emu_bufs);
++            return false;
++        }
++        for (i = 0; i < initial_data_count; i++) {
++            uint32_t mip = i % resource_desc->mip_levels;
++            uint32_t w = MAX(1u, resource_desc->width >> mip);
++            uint32_t h = resource_desc->resource_dimension ==
++                                 VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_TEXTURE1D
++                             ? 1u
++                             : MAX(1u, resource_desc->height >> mip);
++            uint32_t d = resource_desc->resource_dimension ==
++                                 VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_TEXTURE3D
++                             ? MAX(1u, resource_desc->depth >> mip)
++                             : 1u;
++            uint32_t guest_row = vmsvga3d_dxvk_emu_guest_row_bytes(emu, w);
++            uint32_t nat_row = 0;
++            uint32_t nat_slice = 0;
++            if (initial_data[i].row_pitch < guest_row) {
++                for (uint32_t j = 0; j < i; j++) {
++                    g_free(emu_bufs[j]);
++                }
++                g_free(emu_bufs);
++                g_free(emu_subs);
++                return false;
++            }
++            emu_bufs[i] = vmsvga3d_dxvk_emu_expand_box_alloc(
++                emu, initial_data[i].data, initial_data[i].row_pitch,
++                initial_data[i].slice_pitch, w, h, d, &nat_row, &nat_slice);
++            if (emu_bufs[i] == NULL) {
++                for (uint32_t j = 0; j < i; j++) {
++                    g_free(emu_bufs[j]);
++                }
++                g_free(emu_bufs);
++                g_free(emu_subs);
++                return false;
++            }
++            emu_subs[i].data = emu_bufs[i];
++            emu_subs[i].row_pitch = nat_row;
++            emu_subs[i].slice_pitch = nat_slice;
++        }
++        create_data = emu_subs;
++    }
++
+     switch (resource_desc->resource_dimension) {
+     case VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_BUFFER: {
+           VMSVGA3DDxvkD3D11BufferDesc native = {
+@@ -4407,7 +4766,7 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+               .width = resource_desc->width,
+               .mip_levels = resource_desc->mip_levels,
+               .array_size = resource_desc->array_size,
+-              .format = resource_desc->format,
++              .format = create_format,
+               .usage = resource_desc->usage,
+               .bind_flags = resource_desc->bind_flags,
+               .cpu_access_flags = resource_desc->cpu_access_flags,
+@@ -4419,7 +4778,7 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+               !vmsvga3d_dxvk_get_method(
+                   dxvk->d3d11_device, VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_TEXTURE1D,
+                   &create_texture1d, sizeof(create_texture1d))) {
+-              return false;
++              result = -1; break;
+           }
+           result = create_texture1d(dxvk->d3d11_device, &native, create_data,
+                                     &resource);
+@@ -4431,7 +4790,7 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+               .height = resource_desc->height,
+               .mip_levels = resource_desc->mip_levels,
+               .array_size = resource_desc->array_size,
+-              .format = resource_desc->format,
++              .format = create_format,
+               .sample_desc = {
+                   .count = resource_desc->sample_count,
+                   .quality = resource_desc->sample_quality,
+@@ -4450,7 +4809,7 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+               !vmsvga3d_dxvk_get_method(
+                   dxvk->d3d11_device, VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_TEXTURE2D,
+                   &create_texture2d, sizeof(create_texture2d))) {
+-              return false;
++              result = -1; break;
+           }
+           result = create_texture2d(dxvk->d3d11_device, &native, create_data,
+                                     &resource);
+@@ -4462,7 +4821,7 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+               .height = resource_desc->height,
+               .depth = resource_desc->depth,
+               .mip_levels = resource_desc->mip_levels,
+-              .format = resource_desc->format,
++              .format = create_format,
+               .usage = resource_desc->usage,
+               .bind_flags = resource_desc->bind_flags,
+               .cpu_access_flags = resource_desc->cpu_access_flags,
+@@ -4474,14 +4833,23 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+               !vmsvga3d_dxvk_get_method(
+                   dxvk->d3d11_device, VMSVGA3D_DXVK_ID3D11DEVICE_CREATE_TEXTURE3D,
+                   &create_texture3d, sizeof(create_texture3d))) {
+-              return false;
++              result = -1; break;
+           }
+           result = create_texture3d(dxvk->d3d11_device, &native, create_data,
+                                     &resource);
+           break;
+       }
+     default:
+-        return false;
++        result = -1;
++        break;
++    }
++
++    if (emu_bufs != NULL) {
++        for (i = 0; i < initial_data_count; i++) {
++            g_free(emu_bufs[i]);
++        }
++        g_free(emu_bufs);
++        g_free(emu_subs);
+     }
+ 
+     if (!vmsvga3d_dxvk_succeeded(result) || resource == NULL) {
+@@ -4504,6 +4872,12 @@ bool vmsvga3d_dxvk_d3d11_surface_materialize(
+ 
+     surface->d3d11_resource = resource;
+     surface->d3d11_desc = *resource_desc;
++    surface->d3d11_format_emu = emu;
++    if (emu != VMSVGA3D_DXVK_EMU_NONE) {
++        surface->d3d11_desc.format = create_format;
++        surface->d3d11_desc.readback_format =
++            vmsvga3d_dxvk_emu_staging_format(emu);
++    }
+     surface->d3d11_resident = true;
+ 
+     return true;
+@@ -4605,6 +4979,11 @@ bool vmsvga3d_dxvk_d3d11_shader_resource_view_ensure(
+         return false;
+     }
+ 
++    if (surface->d3d11_format_emu != VMSVGA3D_DXVK_EMU_NONE) {
++        native.format = vmsvga3d_dxvk_emu_remap_srv_format(
++            surface->d3d11_format_emu, native.format);
++    }
++
+     result = create_view(dxvk->d3d11_device, surface->d3d11_resource, &native,
+                          &view);
+ 
+@@ -7511,6 +7890,11 @@ static bool vmsvga3d_dxvk_d3d11_present_srv_get(
+         return false;
+     }
+ 
++    if (surface->d3d11_format_emu != VMSVGA3D_DXVK_EMU_NONE) {
++        format = vmsvga3d_dxvk_emu_remap_srv_format(
++            surface->d3d11_format_emu, format);
++    }
++
+     if ((surface->d3d11_desc.bind_flags &
+          VMSVGA3D_DXVK_D3D11_BIND_SHADER_RESOURCE) == 0) {
+         return vmsvga3d_dxvk_d3d11_present_copy_srv_get(
+@@ -10534,6 +10918,47 @@ bool vmsvga3d_dxvk_d3d11_update_subresource(
+     native.bottom = source_box->bottom;
+     native.back = source_box->back;
+ 
++    if (surface->d3d11_format_emu != VMSVGA3D_DXVK_EMU_NONE) {
++        uint8_t emu = surface->d3d11_format_emu;
++        uint32_t w;
++        uint32_t h;
++        uint32_t d;
++        uint32_t nat_row = 0;
++        uint32_t nat_slice = 0;
++        uint8_t *tmp;
++
++        if (native.left >= native.right || native.top >= native.bottom ||
++            native.front >= native.back) {
++            return false;
++        }
++        w = native.right - native.left;
++        h = native.bottom - native.top;
++        d = native.back - native.front;
++        if (vmsvga3d_dxvk_emu_is_422(emu)) {
++            uint32_t mip = surface->d3d11_desc.mip_levels != 0
++                               ? (subresource % surface->d3d11_desc.mip_levels)
++                               : 0u;
++            uint32_t mip_w = MAX(1u, surface->d3d11_desc.width >> mip);
++            if ((native.left & 1u) != 0 ||
++                ((native.right & 1u) != 0 && native.right != mip_w)) {
++                return false;
++            }
++        }
++        if (row_pitch < vmsvga3d_dxvk_emu_guest_row_bytes(emu, w)) {
++            return false;
++        }
++        tmp = vmsvga3d_dxvk_emu_expand_box_alloc(
++            emu, (const uint8_t *)data, row_pitch, depth_pitch, w, h, d,
++            &nat_row, &nat_slice);
++        if (tmp == NULL) {
++            return false;
++        }
++        update(dxvk->d3d11_context, surface->d3d11_resource, subresource,
++               &native, tmp, nat_row, nat_slice);
++        g_free(tmp);
++        return true;
++    }
++
+     update(dxvk->d3d11_context, surface->d3d11_resource, subresource, &native,
+            data, row_pitch, depth_pitch);
+ 
+@@ -10731,16 +11156,35 @@ vmsvga3d_dxvk_d3d11_readback_subresource_async(
+         return VMSVGA3D_DXVK_READBACK_FAILED;
+     }
+ 
+-    if (mapped.row_pitch < row_bytes) {
+-        unmap(dxvk->d3d11_context,
+-              surface->d3d11_shadow_readback_staging, 0);
+-        vmsvga3d_dxvk_d3d11_shadow_readback_release(surface);
+-        return VMSVGA3D_DXVK_READBACK_FAILED;
+-    }
+-    for (y = 0; y < row_count; y++) {
+-        memcpy((uint8_t *)data + (size_t)y * row_pitch,
+-               (const uint8_t *)mapped.data + (size_t)y * mapped.row_pitch,
+-               row_bytes);
++    if (surface->d3d11_format_emu != VMSVGA3D_DXVK_EMU_NONE) {
++        uint8_t emu = surface->d3d11_format_emu;
++        uint32_t nat_row = source_width * vmsvga3d_dxvk_emu_native_bpp(emu);
++        uint32_t guest_row =
++            vmsvga3d_dxvk_emu_guest_row_bytes(emu, source_width);
++        if (mapped.row_pitch < nat_row || row_bytes < guest_row) {
++            unmap(dxvk->d3d11_context,
++                  surface->d3d11_shadow_readback_staging, 0);
++            vmsvga3d_dxvk_d3d11_shadow_readback_release(surface);
++            return VMSVGA3D_DXVK_READBACK_FAILED;
++        }
++        for (y = 0; y < row_count; y++) {
++            vmsvga3d_dxvk_emu_pack_row(
++                emu, (uint8_t *)data + (size_t)y * row_pitch,
++                (const uint8_t *)mapped.data + (size_t)y * mapped.row_pitch,
++                source_width);
++        }
++    } else {
++        if (mapped.row_pitch < row_bytes) {
++            unmap(dxvk->d3d11_context,
++                  surface->d3d11_shadow_readback_staging, 0);
++            vmsvga3d_dxvk_d3d11_shadow_readback_release(surface);
++            return VMSVGA3D_DXVK_READBACK_FAILED;
++        }
++        for (y = 0; y < row_count; y++) {
++            memcpy((uint8_t *)data + (size_t)y * row_pitch,
++                   (const uint8_t *)mapped.data + (size_t)y * mapped.row_pitch,
++                   row_bytes);
++        }
+     }
+     unmap(dxvk->d3d11_context,
+           surface->d3d11_shadow_readback_staging, 0);
+@@ -11107,6 +11551,34 @@ bool vmsvga3d_dxvk_d3d11_readback_subresource_box(
+     if (desc->resource_dimension ==
+         VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_BUFFER) {
+         memcpy(data, mapped.data, row_bytes);
++    } else if (surface->d3d11_format_emu != VMSVGA3D_DXVK_EMU_NONE) {
++        uint8_t emu = surface->d3d11_format_emu;
++        uint32_t mip = desc->mip_levels != 0 ? (subresource % desc->mip_levels) : 0u;
++        uint32_t width_px = source_box != NULL
++                                ? (source_box->right - source_box->left)
++                                : MAX(1u, desc->width >> mip);
++        uint32_t nat_row = width_px * vmsvga3d_dxvk_emu_native_bpp(emu);
++        uint32_t guest_row = vmsvga3d_dxvk_emu_guest_row_bytes(emu, width_px);
++
++        if ((vmsvga3d_dxvk_emu_is_422(emu) && source_box != NULL &&
++             (source_box->left & 1u) != 0) ||
++            mapped.row_pitch < nat_row || row_bytes < guest_row ||
++            (depth_count > 1 && mapped.depth_pitch == 0)) {
++            unmap(dxvk->d3d11_context, staging, 0);
++            goto out;
++        }
++        for (z = 0; z < depth_count; z++) {
++            const uint8_t *source_plane =
++                (const uint8_t *)mapped.data +
++                (size_t)z * (depth_count > 1 ? mapped.depth_pitch : 0);
++            uint8_t *destination_plane = (uint8_t *)data + (size_t)z * depth_pitch;
++
++            for (y = 0; y < row_count; y++) {
++                vmsvga3d_dxvk_emu_pack_row(
++                    emu, destination_plane + (size_t)y * row_pitch,
++                    source_plane + (size_t)y * mapped.row_pitch, width_px);
++            }
++        }
+     } else {
+         if (mapped.row_pitch < row_bytes ||
+             (depth_count > 1 && mapped.depth_pitch == 0)) {
+@@ -11213,7 +11685,8 @@ bool vmsvga3d_dxvk_d3d11_readback_subresource_boxes(
+ 
+     desc = &surface->d3d11_desc;
+     max_subresources = (uint64_t)desc->mip_levels * desc->array_size;
+-    if (desc->resource_dimension !=
++    if (surface->d3d11_format_emu != VMSVGA3D_DXVK_EMU_NONE ||
++        desc->resource_dimension !=
+             VMSVGA3D_DXVK_D3D11_RESOURCE_DIMENSION_TEXTURE2D ||
+         desc->mip_levels == 0 || desc->array_size == 0 ||
+         desc->sample_count != 1 || subresource >= max_subresources) {
+diff --git c/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
+index c17d642..7c674d9 100644
+--- c/hw/display/vmware_vga_vgpu10.c
++++ w/hw/display/vmware_vga_vgpu10.c
+@@ -13655,6 +13655,25 @@ static void vmsvga3d_d3d10_copy_diag_trace_staging_readback(
+         destination_subresource);
+ }
+ 
++static bool vmsvga3d_d3d10_format_is_emulated_texture(
++    const VMSVGA3DSurface *surface)
++{
++    if (surface == NULL || surface->format == SVGA3D_BUFFER) {
++        return false;
++    }
++    switch (surface->format) {
++    case SVGA3D_R8G8_B8G8_UNORM:
++    case SVGA3D_G8R8_G8B8_UNORM:
++    case SVGA3D_R32G32B32_TYPELESS:
++    case SVGA3D_R32G32B32_FLOAT:
++    case SVGA3D_R32G32B32_UINT:
++    case SVGA3D_R32G32B32_SINT:
++        return true;
++    default:
++        return false;
++    }
++}
++
+ static bool vmsvga3d_d3d10_raw_copy_compatible(
+     const VMSVGA3DSurface *source, const VMSVGA3DSurface *destination,
+     bool whole_resource,
+@@ -13677,7 +13696,9 @@ static bool vmsvga3d_d3d10_raw_copy_compatible(
+     if (source == NULL || destination == NULL ||
+         source->multisample_count > 1 || destination->multisample_count > 1 ||
+         (source->surface_flags & SVGA3D_SURFACE_BIND_DEPTH_STENCIL) ||
+-        (destination->surface_flags & SVGA3D_SURFACE_BIND_DEPTH_STENCIL)) {
++        (destination->surface_flags & SVGA3D_SURFACE_BIND_DEPTH_STENCIL) ||
++        vmsvga3d_d3d10_format_is_emulated_texture(source) !=
++            vmsvga3d_d3d10_format_is_emulated_texture(destination)) {
+         return false;
+     }
+ 
+@@ -13746,6 +13767,11 @@ static bool vmsvga3d_d3d10_convert_copy_compatible(
+      * additionally present two surfaces with the same canonical SVGA format:
+      * the Windows driver has already collapsed compatible typed DXGI formats
+      * to a common storage format, while the opcode still requires a raw copy. */
++    if (vmsvga3d_d3d10_format_is_emulated_texture(source) !=
++        vmsvga3d_d3d10_format_is_emulated_texture(destination)) {
++        return false;
++    }
++
+     if (vmsvga3d_d3d10_raw_copy_compatible(
+             source, destination, whole_resource,
+             source_desc_out, destination_desc_out)) {
