@@ -2426,12 +2426,6 @@ Panel {
       implicitHeight: (idField.visible ? idField.implicitHeight + Style.space(4) : 0) + pwField.implicitHeight + Style.spacing.rowGap
       height: implicitHeight
 
-      // Show-password toggle; every prompt opens masked again. Reset on
-      // close, not when the fade-out ends, or reopening mid-fade stays clear.
-      property bool revealed: false
-      readonly property bool open: row.isPasswordOpen
-      onOpenChanged: if (!open) revealed = false
-
       TextField {
         id: idField
         visible: row.isEnterprise && !row.isBusy && !row.isFailed
@@ -2456,7 +2450,7 @@ Panel {
         Component.onCompleted: if (visible) Qt.callLater(forceActiveFocus)
       }
 
-      TextField {
+      PasswordField {
         id: pwField
         visible: !row.isBusy && !row.isFailed
         anchors.left: parent.left
@@ -2464,11 +2458,7 @@ Panel {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Style.spacing.rowGap / 2
         anchors.rightMargin: Style.space(6)
-        password: true
-        revealed: passwordPanel.revealed
         placeholderText: Commons.I18n.t("network.passphrase")
-        font.family: Style.font.family
-        font.pixelSize: Style.font.body
         foreground: root.bar.foreground
         horizontalPadding: Style.spacing.controlGap
         verticalPadding: Style.spacing.controlPaddingY
@@ -2516,14 +2506,6 @@ Panel {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: Style.space(2)
-
-        PanelActionButton {
-          iconText: passwordPanel.revealed ? "󰈉" : "󰈈"
-          tooltipText: passwordPanel.revealed ? Commons.I18n.t("network.hidePassword") : Commons.I18n.t("network.showPassword")
-          foreground: root.bar.foreground
-          fontFamily: root.bar.fontFamily
-          onClicked: passwordPanel.revealed = !passwordPanel.revealed
-        }
 
         PanelActionButton {
           enabled: row.net && pwField.text.length > 0 && (!row.isEnterprise || idField.text.length > 0)

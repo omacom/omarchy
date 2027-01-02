@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Polkit
@@ -526,101 +527,46 @@ Item {
         color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
       }
 
-      Row {
-        id: cardRow
+      PasswordField {
+        id: passwordInput
         visible: !root.fingerprintMode
         anchors.fill: parent
         anchors.topMargin: card.contentTopInset
         anchors.rightMargin: card.contentRightInset
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
-        spacing: Style.space(14)
-
-        Item {
-          width: Style.space(26)
-          height: root.fieldHeight
-
-          Image {
-            id: agentMark
-            anchors.centerIn: parent
-            width: Style.font.iconLarge
-            height: width
-            source: root.agentMarkSource
-            sourceSize.width: width * 2
-            sourceSize.height: height * 2
-            fillMode: Image.PreserveAspectFit
-            visible: status === Image.Ready
-          }
-
-          Text {
-            anchors.fill: parent
-            visible: !agentMark.visible && !root.requesterPending
-            text: "\uf023"
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-          }
-        }
-
-        Item {
-          width: parent.width - Style.space(40)
-          height: root.fieldHeight
-
-          TextInput {
-            id: passwordInput
-            anchors.fill: parent
-            verticalAlignment: TextInput.AlignVCenter
-            activeFocusOnPress: true
-            selectByMouse: true
-            clip: true
-            selectionColor: Util.alpha(root.accent, 0.45)
-            selectedTextColor: root.foreground
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordCharacter: "\u2022"
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            cursorVisible: activeFocus && !root.submitted && !root.errorFlash
-            readOnly: root.submitted || root.errorFlash
-            enabled: root.dialogVisible
-            onAccepted: root.submitResponse()
-            onTextEdited: root.hideCancel()
-            Keys.onPressed: function(event) {
-              if (event.key === Qt.Key_Escape) {
-                root.cancelRequest()
-                event.accepted = true
-              }
-            }
-
-            HoverHandler {
-              enabled: !passwordInput.readOnly
-              cursorShape: Qt.IBeamCursor
-            }
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            opacity: root.errorFlash ? 1 : 0.36
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.iconLarge
-            elide: Text.ElideRight
-            visible: passwordInput.text.length === 0
-          }
-
-          Rectangle {
-            width: Math.max(1, Style.space(2))
-            height: Style.space(24)
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            visible: passwordInput.visible && passwordInput.activeFocus && passwordInput.text.length === 0 && !root.submitted && !root.errorFlash
+        framed: false
+        horizontalPadding: 0
+        // The agent's mark takes the padlock's place, which waits for it.
+        iconText: root.requesterPending ? "" : "\uf023"
+        iconSource: root.agentMarkSource
+        iconColor: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+        iconSize: Style.font.iconLarge
+        iconGap: Style.space(14)
+        // PAM can ask for something that isn't secret, which is shown as typed.
+        password: !root.responseVisible
+        revealOnTab: true
+        shrinkToFit: true
+        ContextMenu.menu: null
+        activeFocusOnPress: true
+        selectByMouse: true
+        clip: true
+        placeholderText: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
+        placeholderTextColor: root.errorFlash ? Commons.Color.polkit.textError : Util.alpha(root.foreground, 0.36)
+        foreground: root.foreground
+        accent: root.accent
+        selectionColor: Util.alpha(root.accent, 0.45)
+        font.family: root.fontFamily
+        fontSize: Style.font.iconLarge
+        cursorVisible: activeFocus && !root.submitted && !root.errorFlash
+        readOnly: root.submitted || root.errorFlash
+        enabled: root.dialogVisible
+        onAccepted: root.submitResponse()
+        onTextEdited: root.hideCancel()
+        Keys.onPressed: function(event) {
+          if (event.key === Qt.Key_Escape) {
+            root.cancelRequest()
+            event.accepted = true
           }
         }
       }

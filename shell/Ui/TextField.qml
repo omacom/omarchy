@@ -26,6 +26,7 @@ TextField {
   // Shows a password field's text in the clear (a "show password" toggle).
   property bool revealed: false
   property real horizontalPadding: Style.spacing.controlPaddingX
+  property real leadingPadding: 0
   property real trailingPadding: 0
   property real verticalPadding: Style.spacing.inputPaddingY
 
@@ -36,9 +37,12 @@ TextField {
   // signal because the inherited property would shadow it.
   property bool hasCursor: false
 
+  // Off when the caller draws a card of its own around the field.
+  property bool framed: true
+
   readonly property bool _focused: activeFocus
   readonly property bool _hot: hovered || hasCursor
-  readonly property var _borderSpec: Border.controlSpecOr(_focused ? "field-focus" : "field", Border.controlSpec(_focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent))
+  readonly property var _borderSpec: !framed ? Border.none() : Border.controlSpecOr(_focused ? "field-focus" : "field", Border.controlSpec(_focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent))
 
   readonly property bool _masked: password && !revealed
 
@@ -57,13 +61,15 @@ TextField {
   selectedTextColor: foreground
   placeholderTextColor: Qt.darker(foreground, 1.6)
 
+  readonly property real _leadingPadding: Math.max(horizontalPadding, leadingPadding)
   readonly property real _trailingPadding: Math.max(horizontalPadding, trailingPadding)
-  leftPadding: (LayoutMirroring.enabled ? _trailingPadding : horizontalPadding) + Border.left(_borderSpec)
-  rightPadding: (LayoutMirroring.enabled ? horizontalPadding : _trailingPadding) + Border.right(_borderSpec)
+  leftPadding: (LayoutMirroring.enabled ? _trailingPadding : _leadingPadding) + Border.left(_borderSpec)
+  rightPadding: (LayoutMirroring.enabled ? _leadingPadding : _trailingPadding) + Border.right(_borderSpec)
   topPadding: verticalPadding + Border.top(_borderSpec)
   bottomPadding: verticalPadding + Border.bottom(_borderSpec)
 
   background: BorderSurface {
+    visible: root.framed
     color: Style.controlFill(root._focused, root._hot, root.foreground, root.accent)
     fillGradient: Commons.Color.controlFill("field")
     borderSpec: root._borderSpec

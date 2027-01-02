@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Effects
 import Quickshell
 import qs.Commons
@@ -54,15 +55,9 @@ Item {
   readonly property int outlineThickness: 3
   readonly property int fieldFontSize: Math.round(Style.font.heading * 1.125)
   readonly property int passwordDotFontSize: Math.round(Style.font.heading * 1.33)
-  readonly property int passwordDotLetterSpacing: Math.round(Style.font.heading * 0.19)
-  // Space to keep clear on each side of the field for the fingerprint icon
-  // (icon width plus a gap) so the centered dots never run under it.
+  // Space to keep clear at the end of the field for the fingerprint icon (icon
+  // width plus a gap) so the dots and the eye never run under it.
   readonly property real fingerprintReserve: fingerprintConfigured ? Math.round(fingerprintIcon.implicitWidth + 12) : 0
-  // Shrink the dots to fit once the password outgrows the field, so every
-  // keystroke stays visible — otherwise long passwords clip with no feedback.
-  readonly property real passwordDotScale: dotMetrics.advanceWidth > 0
-    ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth)
-    : 1
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   // Either way of unlocking is being checked: the field says so in place of
   // its prompt, so a touch of the reader reads as taken, like a typed password.
@@ -132,16 +127,6 @@ Item {
     viewReady = true
     syncPasswordText()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
-  }
-
-  // Measures the masked password at full size; passwordDotScale compares this
-  // against the field width to decide how far the dots must shrink to fit.
-  TextMetrics {
-    id: dotMetrics
-    font.family: Style.font.family
-    font.pixelSize: root.passwordDotFontSize
-    font.letterSpacing: root.passwordDotLetterSpacing
-    text: "●".repeat(passwordInput.text.length)
   }
 
   Rectangle {
@@ -295,36 +280,49 @@ Item {
         }
       }
 
-      TextInput {
+      PasswordField {
         id: passwordInput
+        objectName: "passwordInput"
         anchors.fill: parent
         anchors.topMargin: inputField.borderTop
-        // Reserve the fingerprint icon's width on both sides so the centered
-        // dots stay symmetric and never slide under the icon as they grow.
-        anchors.rightMargin: inputField.borderRight + 18 + root.fingerprintReserve
+        anchors.rightMargin: inputField.borderRight
         anchors.bottomMargin: inputField.borderBottom
-        anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve
-        verticalAlignment: TextInput.AlignVCenter
-        horizontalAlignment: TextInput.AlignHCenter
+        anchors.leftMargin: inputField.borderLeft
+        framed: false
+        horizontalPadding: 18
+        iconSize: Math.round(root.fieldFontSize * 1.1)
+        iconGap: 12
+        iconColor: root.errorState ? Commons.Color.lock.textError : foreground
+        trailingReserve: root.fingerprintReserve
+        // The failure message needs the width, attempt count and all.
+        showsToggle: !root.checking && !root.errorState
+        revealOnTab: true
+        // Pasting would let anyone at a locked machine read its clipboard with
+        // the eye, and copying would leave the password on it.
+        typedOnly: true
+        ContextMenu.menu: null
+        shrinkToFit: true
+        // Leaves pointer moves to the area behind, which wakes the display.
+        hoverEnabled: false
         activeFocusOnPress: true
         clip: true
         enabled: root.inputEnabled && !root.authenticatingPassword
         readOnly: root.authenticatingPassword
-        echoMode: TextInput.Password
-        passwordCharacter: "\u25CF"
-        passwordMaskDelay: 0
-        color: Commons.Color.lock.text
+        placeholderText: root.checking ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
+        placeholderTextColor: root.checking ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
+        foreground: Commons.Color.lock.text
         selectionColor: Commons.Color.lock.selection
-        selectedTextColor: Commons.Color.lock.text
-        font.family: Style.font.family
-        font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
-        font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
+        fontSize: text.length > 0 ? root.passwordDotFontSize : root.fieldFontSize
+        font.italic: text.length === 0 && !root.checking && root.failureMessage.length > 0
         cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
         cursorDelegate: Rectangle {
           width: 2
           color: Commons.Color.lock.text
           visible: passwordInput.cursorVisible
         }
+
+        // Not when a blanked display clears the field, which hides it too.
+        onRevealedChanged: if (text.length > 0) root.wakeRequested()
 
         onTextChanged: {
           if (!root.syncingPasswordText) root.passwordTextEdited(text)
@@ -351,21 +349,6 @@ Item {
             event.accepted = true
           }
         }
-      }
-
-      Text {
-        objectName: "passwordPlaceholder"
-        textFormat: Text.PlainText
-        anchors.fill: passwordInput
-        text: root.checking ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
-        visible: passwordInput.text.length === 0
-        color: root.checking ? Commons.Color.lock.text : (root.failureMessage.length > 0 ? Commons.Color.lock.textError : Commons.Color.lock.placeholder)
-        font.family: Style.font.family
-        font.pixelSize: root.fieldFontSize
-        font.italic: !root.checking && root.failureMessage.length > 0
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
       }
 
       // Fingerprint hint pinned inside the field's right edge when a sensor is

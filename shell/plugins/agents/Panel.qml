@@ -2890,15 +2890,13 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          TextField {
+          PasswordField {
             id: pasteField
             width: parent.width
-            rightPadding: pasteSubmit.width + pasteSubmit.inset * 2
+            trailingReserve: pasteSubmit.width
             placeholderText: root.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
-            password: true
             foreground: root.foreground
             font.family: root.fontFamily
-            font.pixelSize: Style.font.body
             // Enter stops here, or the panel would press its cursor too.
             function submit() { root.submitPaste(text); text = "" }
             Keys.onReturnPressed: function(event) { submit(); event.accepted = true }

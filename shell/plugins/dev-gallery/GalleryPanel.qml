@@ -1366,7 +1366,7 @@ Item {
               font.bold: true
             }
             Text {
-              text: "Single-line input. Inherits Qt Quick Controls TextField, swaps in the kit's focus chrome and selection styling. Toggle `password: true` for masked entry."
+              text: "Single-line input. Inherits Qt Quick Controls TextField, swaps in the kit's focus chrome and selection styling. PasswordField adds a padlock, dots, and an eye that shows the text."
               color: Qt.darker(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -1411,15 +1411,13 @@ Item {
                   }
                 }
 
-                TextField {
+                PasswordField {
                   id: demoPasswordField
                   width: parent.width
-                  password: true
                   placeholderText: "Password"
                   foreground: root.foreground
                   accent: root.accent
                   font.family: root.fontFamily
-                  font.pixelSize: Style.font.body
                   hasCursor: !activeFocus && root.focusSection === "text-field" && root.selectedIndex === 1
                   onHoveredChanged: if (hovered) {
                     root.focusSection = "text-field"; root.selectedIndex = 1
