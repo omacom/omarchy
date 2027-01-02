@@ -17,6 +17,9 @@ cat >"$stub_bin/v4l2-ctl" <<'SH'
 [[ ${OMARCHY_TEST_NO_WEBCAM:-false} == "true" ]] && exit 0
 
 case "$1" in
+--list-formats-ext)
+  printf '%s\n' "${OMARCHY_TEST_V4L2_FORMATS:-}"
+  ;;
 --list-devices)
   printf '%s\n' "ipu6 (PCI:0000:00:05.0):"
   printf '\t%s\n' "/dev/video0"
@@ -440,6 +443,54 @@ SH
 
 chmod +x "$stub_bin"/omarchy-capture-screenrecording-process "$stub_bin"/omarchy-hyprland-monitor-focused \
   "$stub_bin"/gpu-screen-recorder "$stub_bin"/omarchy-shell
+
+cat >"$stub_bin/ffplay" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_FFPLAY_ARGS"
+SH
+chmod +x "$stub_bin/ffplay"
+
+check_webcam_input() {
+  local expected=$1 formats runtime_dir args_file
+  formats=$(cat)
+  runtime_dir=$(mktemp -d "$tmp_dir/webcam-runtime.XXXXXX")
+  args_file="$runtime_dir/ffplay-args"
+  XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_TEST_V4L2_FORMATS="$formats" OMARCHY_TEST_FFPLAY_ARGS="$args_file" \
+    OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen --with-webcam --webcam-device=/dev/video42 >/dev/null 2>&1
+  pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+
+  [[ -s $args_file ]] || fail "screen recording starts the webcam player"
+  local input_args
+  input_args=$(sed '/^-i$/q' "$args_file")
+  [[ $input_args == "$expected" ]] ||
+    fail "screen recording passes the supported webcam options before the player input" "$input_args"
+}
+
+check_webcam_input $'-f\nv4l2\n-video_size\n1280x720\n-framerate\n30\n-input_format\nmjpeg\n-i' <<'FORMATS'
+  [0]: 'YUYV' (YUYV 4:2:2)
+    Size: Discrete 1280x720
+      Interval: Discrete 0.200s (5.000 fps)
+  [1]: 'MJPG' (Motion-JPEG, compressed)
+    Size: Discrete 1280x720
+      Interval: Discrete 0.033s (29.970 fps)
+FORMATS
+pass "screen recording prefers near-30 fps MJPEG over slow raw capture at the selected size"
+
+check_webcam_input $'-f\nv4l2\n-video_size\n640x360\n-framerate\n30\n-i' <<'FORMATS'
+  [0]: 'MJPG' (Motion-JPEG, compressed)
+    Size: Discrete 1640x360
+      Interval: Discrete 0.033s (30.000 fps)
+    Size: Discrete 640x360
+      Interval: Discrete 0.067s (15.000 fps)
+  [1]: 'YUYV' (YUYV 4:2:2, compatible with MJPG converters)
+    Size: Discrete 640x360
+      Interval: Discrete 0.033s (30.000 fps)
+FORMATS
+pass "screen recording leaves format selection automatic when MJPEG lacks the selected mode"
+
+check_webcam_input $'-f\nv4l2\n-framerate\n30\n-i' </dev/null
+pass "screen recording leaves size and format selection automatic when the camera lists no modes"
 
 # Compare that name across the run rather than demanding it be absent: the
 # whole point of the finding is that anyone can own it already, and a leftover
