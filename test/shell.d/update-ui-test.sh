@@ -1231,6 +1231,19 @@ def initramfs_warning():
     state = live.wait_done()
     assert state["initramfsWarning"] and state["stages"]["packages"]["status"] == "warning", state
     assert not reboots(), "rebooted into an initramfs that may be broken"
+
+    # A run that itself recorded warn=initramfs must not turn safe if the marker disappears externally.
+    log = live.dir / "log"
+    log.write_text("Updating linux initcpios...\n"
+                   "==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n"
+                   "==> Starting build: 6.12.10-lts\n==> Initcpio image generation successful\n")
+    live.env["OMARCHY_UPDATE_LOG_PATH"] = str(log)
+    live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
+    assert not reboots(), "a finished run with its own initramfs failure turned safe after the fact"
+
+    # Re-create the failure marker so the next clean retry inherits it, then verify
+    # a retry that builds nothing stays blocked until an image rebuild clears the marker.
+    (live.dir / "state/omarchy/initramfs-warning").write_text("linux\n")
     live.session("clear")
     assert not (live.root / "current.json").exists(), "clear kept a finished run"
 
@@ -1240,18 +1253,10 @@ def initramfs_warning():
     assert state["initramfsWarning"] and "initramfs" in state["warnings"], f"a retry forgot the warning: {state}"
     assert not reboots(), "rebooted after a retry that built no initramfs"
 
-    log = live.dir / "log"
-    log.write_text("Updating linux initcpios...\n"
-                   "==> Starting build: 6.17.2-arch1-1\n==> Initcpio image generation successful\n"
-                   "==> Starting build: 6.12.10-lts\n==> Initcpio image generation successful\n")
-    live.env["OMARCHY_UPDATE_LOG_PATH"] = str(log)
     live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
-    assert not reboots(), "a finished run turned safe after the fact"
-
-    live.start(retry)
-    state = live.wait_done()
-    assert not state["initramfsWarning"], f"a successful build did not clear the warning: {state}"
-    assert reboots(), "a safe reboot was refused"
+    status_cleared = json.loads(live.session("status").stdout)
+    assert not status_cleared["initramfsWarning"], f"clearing inherited marker left clean retry blocked: {status_cleared}"
+    assert reboots(), "a safe reboot was refused after the inherited marker was repaired"
     # The omarchy-system stub exits 1 (failed reboot): current.json must stay so Restart Required stays visible.
     assert (live.root / "current.json").exists(), "failed reboot erased Restart Required state"
 
@@ -1292,6 +1297,19 @@ def initramfs_warning():
     assert not reboots(), "reboot proceeded while pacman db.lck was held"
     pacman_lock.unlink()
     assert reboots(), "reboot stayed blocked after external repair and db.lck release"
+
+    # A clean GUI update that finishes while another admin's shared initramfs-warning
+    # is already active must block reboot until that admin repairs and clears it,
+    # then unblock Reboot Now once the shared marker is removed.
+    (shared / "initramfs-warning").write_text("linux-lts\n")
+    live.start("event stage=packages; event reboot=kernel; event done; exit 0")
+    state = live.wait_done()
+    assert state["initramfsWarning"], f"pre-existing shared warning not reflected on finished run: {state}"
+    assert not reboots(), "reboot proceeded while pre-existing shared initramfs-warning was active"
+    (shared / "initramfs-warning").unlink()
+    status_after_repair = json.loads(live.session("status").stdout)
+    assert not status_after_repair["initramfsWarning"], f"reboot stayed blocked after pre-existing external marker was repaired: {status_after_repair}"
+    assert reboots(), "reboot did not unblock after pre-existing external initramfs-warning was repaired"
 
     # A GUI run that already persisted a scoped shared initramfs-warning must NOT have
     # read_events recreate an empty private marker (which analyze-logs treats as wildcard '*').

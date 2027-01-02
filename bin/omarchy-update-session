@@ -893,10 +893,12 @@ def cleanup_dead_tmux(sock: Path) -> None:
 
 
 def apply_boot_markers(state: dict) -> None:
-    if initramfs_warning_active():
+    if initramfs_warning_active() and not state.get("initramfsWarning"):
         add_warning(state, "initramfs")
-    if boot_unverified_active():
+        state["externalInitramfsWarning"] = True
+    if boot_unverified_active() and not state.get("bootUnverified"):
         state["bootUnverified"] = True
+        state["externalBootUnverified"] = True
 
 
 def finish_run(root: Path, run_dir: Path, state: dict, pane: dict | None) -> int:

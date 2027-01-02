@@ -22,10 +22,6 @@ log_start=${1:-0}
 [[ $log_start =~ ^[0-9]+$ ]] || log_start=0
 # A log replaced mid-update is shorter than the offset: read all of it.
 (( log_start <= $(stat -c %s "$update_log" 2>/dev/null || echo 0) )) || log_start=0
-update_output() {
-  [[ -f $update_log ]] || return 0
-  tail -c "+$((log_start + 1))" "$update_log"
-}
 
 # limine-mkinitcpio-hook's Apple Silicon hook announces itself on every ARM
 # machine, since pacman prints the description before the hook checks for a Mac,
@@ -192,8 +188,14 @@ loc_cmd_signal=$(gettext -d libalpm $'command terminated by signal %d: %s\n')
 loc_cmd_signal=${loc_cmd_signal#%d}
 loc_cmd_signal=${loc_cmd_signal%%\%[ds]*}
 
-mapfile -t scan_lines < <(
-  update_output | awk \
+scan_failed=0
+scan_lines=()
+if [[ -e $update_log || -L $update_log ]]; then
+  if [[ -f $update_log && -r $update_log ]]; then
+    scan_out=""
+    if ! scan_out=$(
+      set -o pipefail
+      tail -c "+$((log_start + 1))" -- "$update_log" | awk \
     -v hook_str="$initcpio_hook" \
     -v boot_hook_str="$boot_images_hook" \
     -v boot_synced_str="$boot_images_synced" \
@@ -661,14 +663,25 @@ mapfile -t scan_lines < <(
       print (boot_rebuild_seen ? 1 : 0)
     }
   '
-)
+    ); then
+      scan_failed=1
+    else
+      mapfile -t scan_lines <<<"$scan_out"
+      if (( ${#scan_lines[@]} < 4 )) || [[ ${scan_lines[0]} != @(none|ok|failed) ]]; then
+        scan_failed=1
+      fi
+    fi
+  else
+    scan_failed=1
+  fi
+fi
 
 initramfs_result="${scan_lines[0]:-none}"
 read -r -a failed_targets <<<"${scan_lines[1]:-}"
 read -r -a succeeded_targets <<<"${scan_lines[2]:-}"
 boot_rebuild_failed="${scan_lines[3]:-0}"
 
-if (( assume_failed )); then
+if (( assume_failed || scan_failed )); then
   initramfs_result="failed"
   failed_targets+=("*")
   (( !trial_active )) || failed_targets+=("staged:*")

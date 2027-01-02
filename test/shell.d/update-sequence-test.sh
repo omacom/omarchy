@@ -629,6 +629,31 @@ printf '%s\n' \
 OMARCHY_LIMINE_DEFAULT="$quiet_limine_cfg" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
   fail "log truncated during error replay cleared linux or missed failure" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+# If tail hits an I/O error after partial output or awk fails, analyze must fail
+# closed and record * instead of defaulting to none or ok.
+scan_fail_bin="$test_tmp/scan-fail-bin"
+mkdir -p "$scan_fail_bin"
+printf '%s\n' "(1/1) Updating linux initcpios..." "Building UKI for linux (6.17.1-arch1-1)" "==> Starting build: '6.17.1-arch1-1'" "==> Initcpio image generation successful" "Updated: /boot/limine.conf" >"$test_tmp/analyze.log"
+cat >"$scan_fail_bin/tail" <<'STUB'
+#!/bin/bash
+printf '(1/1) Updating linux initcpios...\nBuilding UKI for linux (6.17.1-arch1-1)\n==> Starting build: '\''6.17.1-arch1-1'\''\n==> Initcpio image generation successful\nUpdated: /boot/limine.conf\n'
+exit 1
+STUB
+chmod +x "$scan_fail_bin/tail"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+PATH="$scan_fail_bin:$PATH" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "tail I/O error during log scan passed boot check" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$scan_fail_bin/tail" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+cat >"$scan_fail_bin/awk" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+chmod +x "$scan_fail_bin/awk"
+PATH="$scan_fail_bin:$PATH" OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "awk failure during log scan defaulted to none instead of failing closed" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -rf "$scan_fail_bin" "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 # If linux generation fails and the Limine hook is killed before publishing linux-lts
 # (even under QUIET_MODE=yes), linux-lts must NOT be cleared.
 printf 'linux\nlinux-lts\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
