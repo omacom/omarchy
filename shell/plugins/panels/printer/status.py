@@ -660,6 +660,8 @@ class NetWatch(threading.Thread):
       self.wake()
 
     with self.lock:
+      if self.printers != printers:
+        return  # Leave the replacement's reading for the next cycle.
       due = self.want_device or back or now - self.device_at > DEVICE_EVERY
       self.want_device = False
     if not due:

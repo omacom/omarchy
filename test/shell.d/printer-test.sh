@@ -190,6 +190,12 @@ with patch.object(status, "resolve_network", return_value={}), patch.object(stat
   watch.cycle()
 check(watch.snapshot()[2] == {}, "an answer that arrives after the printer was replaced is dropped")
 
+watch.set_printers(lan)
+with patch.object(status, "knock", side_effect=lambda *_: watch.set_printers({"office": fresh["uri"]}) or True), \
+     patch.object(status, "run_ipptool", return_value=[]) as query:
+  watch.cycle()
+  check(not query.called and watch.want_device, "a change during a knock leaves the new printer's first reading pending")
+
 # The user's own default, from the file lpoptions -d writes, comes before the scheduler's.
 home = tempfile.mkdtemp()
 os.makedirs(os.path.join(home, ".cups"))
