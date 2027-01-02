@@ -128,6 +128,17 @@ assertDeepEqual(
 )
 assert(monitor.sameLayout(monitor.normalizeLayout(desk), desk), 'monitor sees an unmoved layout as the same')
 
+const mixed = [
+  { name: 'DP-1', x: 0, y: 0, w: 1920, h: 1080 },
+  { name: 'DP-2', x: 1920, y: 0, w: 1080, h: 1920 },
+  { name: 'eDP-1', x: 3000, y: 0, w: 1280, h: 720 }
+]
+assertDeepEqual(
+  monitor.placeDisplay(mixed, 'eDP-1', 'below')[2],
+  { name: 'eDP-1', x: 860, y: 1920, w: 1280, h: 720 },
+  'monitor centers the laptop below the whole layout'
+)
+
 assertEqual(
   monitor.displaySpecs({ width: 1920, height: 1200, physicalWidth: 300, physicalHeight: 190, refreshRate: 119.94 }),
   '1920×1200 · 120 Hz · 161 ppi',

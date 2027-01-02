@@ -215,8 +215,10 @@ function normalizeLayout(rects) {
 
 // Along an edge it shares with another display: keep at least a pixel of the
 // edge shared, and take the other's start, center or end when within snap.
-function alignAlong(pos, size, start, length, snap) {
+function alignAlong(pos, size, start, length, snap, keepCenter) {
   var aligned = Math.round(Math.max(start - size + 1, Math.min(start + length - 1, pos)))
+  // Keep the keyboard's layout-wide center when it already shares an edge.
+  if (keepCenter && aligned === pos) return pos
   var targets = [start, start + (length - size) / 2, start + length - size]
   var best = aligned
   var bestDistance = snap
@@ -233,7 +235,7 @@ function alignAlong(pos, size, start, length, snap) {
 // Where a display dropped with its corner at (x, y) lands: against a side of
 // one of the others, at the spot nearest the drop that overlaps nothing.
 // Returns the whole layout, normalized, or null when nothing fits.
-function dropDisplay(rects, name, x, y, snap) {
+function dropDisplay(rects, name, x, y, snap, side) {
   var all = copyRects(rects)
   var moving = null
   var others = []
@@ -245,10 +247,11 @@ function dropDisplay(rects, name, x, y, snap) {
 
   var best = null
   var bestDistance = Infinity
+  var sideways = side === "left" || side === "right"
   for (var j = 0; j < others.length; j++) {
     var other = others[j]
-    var alongY = alignAlong(y, moving.h, other.y, other.h, snap)
-    var alongX = alignAlong(x, moving.w, other.x, other.w, snap)
+    var alongY = alignAlong(y, moving.h, other.y, other.h, snap, !!side)
+    var alongX = alignAlong(x, moving.w, other.x, other.w, snap, !!side)
     var candidates = [
       { x: other.x - moving.w, y: alongY },
       { x: other.x + other.w, y: alongY },
@@ -257,6 +260,8 @@ function dropDisplay(rects, name, x, y, snap) {
     ]
     for (var c = 0; c < candidates.length; c++) {
       var placed = { name: name, x: candidates[c].x, y: candidates[c].y, w: moving.w, h: moving.h }
+      // A keyboard move must stay on the requested outer edge.
+      if (side && (sideways ? placed.x !== x : placed.y !== y)) continue
       if (others.some(function(rect) { return overlaps(placed, rect) })) continue
       var distance = Math.hypot(placed.x - x, placed.y - y)
       if (distance < bestDistance) {
@@ -268,6 +273,22 @@ function dropDisplay(rects, name, x, y, snap) {
   if (!best) return null
 
   return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }))
+}
+
+// Displays are one group when their shared edges let the pointer reach them all.
+function isConnectedLayout(rects) {
+  var group = [rects[0]]
+  for (var i = 0; i < group.length; i++) {
+    var a = group[i]
+    for (var j = 0; j < rects.length; j++) {
+      var b = rects[j]
+      if (group.indexOf(b) >= 0) continue
+      var dx = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+      var dy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+      if ((dx === 0 && dy > 0) || (dy === 0 && dx > 0)) group.push(b)
+    }
+  }
+  return group.length === rects.length
 }
 
 // Move a display to one side of all the others, centered along it.
@@ -286,7 +307,8 @@ function placeDisplay(rects, name, side) {
     : side === "right" ? { x: bounds.right, y: centerY }
     : side === "above" ? { x: centerX, y: bounds.y - moving.h }
     : { x: centerX, y: bounds.bottom }
-  return dropDisplay(all, name, point.x, point.y, Infinity)
+  // When the moving display bridges a gap, keep the nearest-edge behaviour.
+  return dropDisplay(all, name, point.x, point.y, Infinity, isConnectedLayout(others) ? side : "")
 }
 
 // Whether two layouts put every display in the same place.
