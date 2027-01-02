@@ -59,6 +59,19 @@ echo initial >"$TEST_LOG.server"
 chmod +x "$tmp/bin"/*
 export PATH="$tmp/bin:$ROOT/bin:$PATH"
 
+# OpenCode's desktop id itself ends in .desktop. gtk-launch needs the full filename.
+mkdir -p "$OMARCHY_PACMAN_ROOT/usr/share/applications"
+printf '[Desktop Entry]\nIcon=opencode\n' >"$OMARCHY_PACMAN_ROOT/usr/share/applications/ai.opencode.desktop.desktop"
+"$ROOT/bin/omarchy-install-progress" --foreground --open ai.opencode.desktop "OpenCode Desktop" true
+[[ $(tail -n 1 "$TEST_LOG") == *'|-i|opencode|'*'|--exec|omarchy-launch-app|--|gtk-launch|ai.opencode.desktop.desktop|' ]] ||
+  fail "the notification opens an app whose id ends in .desktop" "$(tail -n 1 "$TEST_LOG")"
+pass "an install notification keeps a desktop id ending in .desktop"
+"$ROOT/bin/omarchy-install-progress" --foreground --open ai.opencode.desktop.desktop "OpenCode Desktop" true
+[[ $(tail -n 1 "$TEST_LOG") == *'|-i|opencode|'*'|--exec|omarchy-launch-app|--|gtk-launch|ai.opencode.desktop.desktop|' ]] ||
+  fail "a complete desktop filename stays intact" "$(tail -n 1 "$TEST_LOG")"
+pass "an explicit desktop filename is passed through"
+: >"$TEST_LOG"
+
 "$ROOT/bin/omarchy-install-progress" --foreground --open blender Blender fake-pacman
 grep -Fq -- '--progress|40|install.title Blender|--body-text|install.downloadingSpeed 357 MB 10|' "$TEST_LOG" ||
   fail "the download shows its size, from the total and not one package" "$(<"$TEST_LOG")"

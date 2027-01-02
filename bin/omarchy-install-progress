@@ -101,10 +101,19 @@ class Packages:
         found = max(filter(own.fullmatch, files), key=rank, default="")
         return os.path.join(self.root, found) if found else ""
 
-    def desktop_icon(self, desktop_id: str) -> str:
+    def desktop_file(self, desktop_id: str) -> str:
+        # An id like ai.opencode.desktop needs another suffix. gtk-launch
+        # also accepts a complete filename, which some callers may pass.
+        path = os.path.join(self.root, f"usr/share/applications/{desktop_id}.desktop")
+        if desktop_id.endswith(".desktop") and not os.path.isfile(path):
+            return path.removesuffix(".desktop")
+        return path
+
+    @staticmethod
+    def desktop_icon(path: str) -> str:
         entry = configparser.ConfigParser(interpolation=None, strict=False)
         try:
-            entry.read(os.path.join(self.root, f"usr/share/applications/{desktop_id}.desktop"), encoding="utf-8")
+            entry.read(path, encoding="utf-8")
         except (configparser.Error, UnicodeDecodeError):
             return ""
         return entry.get("Desktop Entry", "Icon", fallback="")
@@ -284,10 +293,13 @@ def main() -> int:
             return 0
         size = packages.size()
         body = note or (tr("install.launchFromApps") if search else tr("install.diskSize", *shown_size(size)) if size else "")
-        icon = icon or (packages.desktop_icon(desktop_id) if desktop_id else "")
+        desktop = packages.desktop_file(desktop_id) if desktop_id else ""
+        icon = icon or (packages.desktop_icon(desktop) if desktop else "")
         # An entry names its icon, or gives the file outright.
         file = icon if icon.startswith("/") else packages.icon_file(icon) if icon else ""
         picture = [*(["--image", file] if file else []), *(["-i", icon] if icon and icon != file else [])]
+        if desktop_id.endswith(".desktop"):
+            desktop_id = os.path.basename(desktop)
         opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", desktop_id] if desktop_id else []
         ready = tr("install.readyApps", name) if search else tr("install.ready", name)
         if search:
