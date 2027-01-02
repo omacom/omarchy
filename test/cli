@@ -615,6 +615,14 @@ EOF
 preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$legacy_alacritty_dir" --no-color --no-osc)
 assert_output_contains "theme preview converts an alacritty-only theme directory" "$preview_output" "#121314"
 assert_output_contains "theme preview honors an alacritty-only theme's light mode marker" "$preview_output" "Mode:  light"
+assert_output_contains "theme preview shows the resolved legacy red" "$preview_output" "#cc241d"
+
+file_preview=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$legacy_alacritty_dir/alacritty.toml" --no-color --no-osc)
+assert_output_contains "preview converts an explicitly named Alacritty file" "$file_preview" "generated from alacritty.toml"
+
+printf 'background = "#101010"\nforeground = "#eeeeee"\nred = "#ff0000"\ncolor1 = "#123456"\n' >"$PI_TMPDIR/mixed.toml"
+preview_output=$(NO_COLOR= OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "$PI_TMPDIR/mixed.toml" --no-osc)
+assert_output_contains "the ANSI strip uses the terminal slot even when semantic red differs" "$preview_output" $'\033[48;2;18;52;86m'
 
 preview_output=$(TMPDIR="$legacy_preview_tmp" OMARCHY_PATH="$ROOT" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-dev-theme-preview" "Gruvbox" --no-color --no-osc)
 assert_output_contains "theme preview prefers an exact alacritty-only theme name over the bundled normalized theme" "$preview_output" "#e1e2e3"

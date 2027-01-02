@@ -116,22 +116,11 @@ omarchy_tool() {
 load_colors() {
   local colors_file="$1"
   local key value
-  local -A resolved=()
 
+  # Use the same aliases and derived colors as the terminal and templates.
   while IFS=$'\t' read -r key value; do
-    resolved[$key]="$value"
+    COLORS[$key]="$value"
   done < <(omarchy_tool omarchy-theme-color --file "$colors_file" --all)
-
-  # Preview the palette the theme itself defines, at canonically resolved values.
-  while IFS=$'\t' read -r key value; do
-    COLORS[$key]="${resolved[$key]:-}"
-  done < <(omarchy_tool omarchy-theme-color --file "$colors_file" --raw)
-
-  # Plus the core slots every theme resolves, so sparse and legacy themes
-  # still render a complete preview.
-  for key in mode background foreground light_foreground bright_foreground selection_background selection_foreground dark_background darker_background; do
-    [[ -n ${resolved[$key]:-} ]] && COLORS[$key]="${resolved[$key]}"
-  done
 
   return 0
 }
@@ -331,8 +320,8 @@ print_palette_strip() {
 
 print_ansi_palette() {
   printf '\nANSI palette strips\n'
-  print_palette_strip normal background red green yellow blue magenta cyan foreground
-  print_palette_strip bright muted bright_red bright_green bright_yellow bright_blue bright_magenta bright_cyan bright_foreground
+  print_palette_strip normal color{0..7}
+  print_palette_strip bright color{8..15}
 }
 
 mix_hex() {
@@ -421,12 +410,12 @@ theme_file=$(resolve_theme_file "$THEME_REF") || {
 }
 
 colors_file="$theme_file"
-if [[ $theme_file != "$THEME_REF" && ${theme_file##*/} == "alacritty.toml" ]]; then
+if [[ ${theme_file##*/} == "alacritty.toml" ]]; then
   scratch_dir=$(mktemp -d) || exit 1
   trap 'rm -rf "$scratch_dir"' EXIT
   cp -- "$theme_file" "$scratch_dir/alacritty.toml" || exit 1
 
-  if [[ -f ${theme_file%/*}/light.mode ]]; then
+  if [[ -f $(dirname -- "$theme_file")/light.mode ]]; then
     touch "$scratch_dir/light.mode" || exit 1
   fi
 
