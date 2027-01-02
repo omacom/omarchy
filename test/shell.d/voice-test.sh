@@ -4148,3 +4148,397 @@ with tempfile.TemporaryDirectory() as td:
   assert seen == [], seen
 PY
 pass "Omi's subtitles follow the words as they are said"
+
+# Voice Match listens only to the voices it knows
+node - "$ROOT" <<'JS'
+const assert = require("assert")
+const VM = require(process.argv[2] + "/shell/plugins/voice/VoiceModel.js")
+assert.deepStrictEqual(VM.parseSpeakers("{bad"), { enabled: false, sensitivity: "normal", list: [] })
+assert.deepStrictEqual(VM.parseSpeakers(JSON.stringify({ enabled: true, sensitivity: "strict", speakers: [{ id: "a", name: "Ana", templates: [[1]] }, null, { id: "b" }] })),
+  { enabled: true, sensitivity: "strict", list: [{ id: "a", name: "Ana", enabled: true }] })
+const tour = VM.stateFromPayload(JSON.stringify({ active: true, voice_match: "", enrolling: null }))
+assert.deepStrictEqual([tour.voiceMatch, tour.enrolling, tour.unknownVoices], ["", null, 0])
+const closed = VM.stateFromPayload(JSON.stringify({ active: false, voice_match: "ready", enrolling: { name: "Ana" }, unknown_voices: 4 }))
+assert.deepStrictEqual([closed.voiceMatch, closed.enrolling, closed.unknownVoices], ["", null, 0])
+JS
+mkdir "$TMP_ROOT/voice-match"
+env HOME="$TMP_ROOT/voice-match" XDG_STATE_HOME="$TMP_ROOT/voice-match/state" XDG_RUNTIME_DIR="$TMP_ROOT/voice-match" PYTHONPATH="$ROOT/default/voice" python3 - <<'PY'
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import queue
+import struct
+import threading
+import time
+from unittest.mock import patch
+
+from omarchy_voice import engine as engine_module, speakers
+from omarchy_voice.__main__ import main
+from omarchy_voice.engine import FRAME_SAMPLES, VOICE_PAUSE_FRAMES, ShellOverlayBridge, TalkingOver, VoiceEngine
+from omarchy_voice.speakers import DIMENSIONS, Enrollment, SpeakerStore, VoiceMatch, clean_name, likeness
+
+tmp = Path(os.environ["HOME"])
+
+def print_of(*values):
+  return speakers.unit([*values, *[0.0] * (DIMENSIONS - len(values))])
+
+def sound(level, frames=1):
+  return struct.pack(f"<{FRAME_SAMPLES}h", *[level] * FRAME_SAMPLES) * frames
+
+# A sound is as loud as its voice is: Ana's is 8000, the film's is 5000
+ANA, FILM, QUIET = 8000, 5000, 0
+heard = []
+def describe(voice):
+  levels = struct.unpack(f"<{len(voice) // 2}h", voice)
+  heard.append(len(levels))
+  assert QUIET not in levels, "silence says nothing of a voice"
+  return print_of(1) if levels[-1] == ANA else print_of(0, 1)
+
+# --- Who Omi knows ---
+store = SpeakerStore()
+assert store.load() == {"enabled": False, "sensitivity": "normal", "speakers": []}
+assert not store.turn(True), "with nobody to listen to, it can't be on"
+store.add("Ana", [print_of(1)] * 3)
+assert store.load()["enabled"], "adding the first one is to have only them heard"
+store.turn(False)
+store.add("Bea", [print_of(0, 0, 1)])
+assert not store.load()["enabled"], "a second one leaves it as it was"
+assert store.path.stat().st_mode & 0o777 == 0o600
+assert sorted(p.name for p in store.path.parent.iterdir()) == ["voice-speakers.json", "voice-speakers.lock"]
+
+stored = json.loads(store.path.read_text())
+stored["speakers"] += [{"id": "x"}, None, {"id": "y", "name": "Short", "templates": [[1, 2]]}, {"id": "z", "name": "NaN", "templates": [[float("nan")] * DIMENSIONS]}]
+store.path.write_text(json.dumps(stored))
+assert [s["name"] for s in store.load()["speakers"]] == ["Ana", "Bea"], "one that can't be read doesn't take the others with it"
+store.path.write_text(json.dumps({**stored, "model": "another"}))
+assert store.load()["speakers"] == [], "what another model says of a voice can't be compared"
+store.path.write_text(json.dumps(stored))
+
+threads = [threading.Thread(target=SpeakerStore().add, args=(f"Guest {i}", [print_of(0, 0, 0, 1)])) for i in range(8)]
+[t.start() for t in threads]; [t.join() for t in threads]
+assert len(store.load()["speakers"]) == 10, "changes made at once are all kept"
+
+assert clean_name("  Ana\nMaría\u202e  ") == "Ana María" and len(clean_name("x" * 90)) == 32 and clean_name("\u200b") == ""
+assert likeness(print_of(1), [print_of(1), print_of(1), print_of(0, 1)]) > 0.99
+
+def cli(*args):
+  with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+    return main(["speakers", *args]), out.getvalue()
+
+store.clear()
+store.add("-Ana", [print_of(1)])
+ana = store.load()["speakers"][0]["id"]
+assert "templates" not in cli("--json")[1] and json.loads(cli("--json")[1])["speakers"] == [{"id": ana, "name": "-Ana", "enabled": True}]
+for action in ("enable", "disable", "remove"):
+  assert cli(action, "nobody")[0] == 1, action
+assert cli("disable", ana)[0] == 0 and cli("on")[0] == 1 and cli("enable", ana)[0] == 0 and cli("on")[0] == 0
+for action in ("disable", "remove"):  # with nobody left to hear, it is off and says so
+  store.clear()
+  store.add("Ana", [print_of(1)])
+  store.add("Bea", [print_of(0, 0, 1)])
+  first, last = (speaker["id"] for speaker in store.load()["speakers"])
+  assert cli(action, first)[0] == 0 and json.loads(cli("--json")[1])["enabled"], action
+  assert cli(action, last)[0] == 0 and not json.loads(cli("--json")[1])["enabled"] and "Voice Match: off" in cli()[1], action
+store.clear()
+store.add("Ana", [print_of(1)])
+assert cli("anyone")[0] == 1, "nobody is there to ask"
+with patch("omarchy_voice.speakers.available", return_value=True), patch("omarchy_voice.__main__.send_control_command", return_value=True) as sent:
+  assert cli("add", "--", "-Ana  Luz")[0] == 0 and sent.call_args.args == ("enroll start -Ana Luz",)
+  assert cli("add", " ")[0] == 1
+assert cli("sensitivity", "strict")[0] == 0 and store.load()["sensitivity"] == "strict"
+store.set_sensitivity("normal")
+
+# --- Telling voices apart ---
+def alike(amount):
+  return print_of(amount, (1 - amount ** 2) ** 0.5)
+
+match = VoiceMatch(describe=lambda voice: alike(0.35))
+secs = lambda n: bytes(int(n * 16000) * 2)
+assert match.knows(secs(0.6)) and not match.knows(secs(1.5)), "less is asked of a short one"
+store.add("Bea", [print_of(0, 0, 1)])
+store.add("Cleo", [print_of(0, 0, 0, 1)])
+match = VoiceMatch(describe=lambda voice: alike(0.47))
+assert not match.knows(secs(2)), "the more speakers, the more is asked"
+store.clear()
+assert VoiceMatch(describe=lambda voice: 1 / 0).knows(secs(2)), "with nobody added, everyone is heard, and nothing is worked out"
+store.add("Ana", [print_of(1)])
+
+with patch("omarchy_voice.speakers.available", return_value=False):
+  match = VoiceMatch()
+  assert match.status == "missing" and not match.on and match.knows(secs(1))
+with patch("omarchy_voice.speakers.available", return_value=True), contextlib.redirect_stderr(io.StringIO()):
+  with patch("omarchy_voice.speakers.VoicePrints", side_effect=OSError("broken")):
+    match = VoiceMatch()
+    assert match.on and match.knows(secs(1)) and match.status == "failed" and not match.on, "a broken install leaves Omi listening"
+    assert not match.warm()
+  with patch("omarchy_voice.speakers.VoicePrints", return_value=describe):
+    match.reload()
+    assert match.warm() and match.on, "and is tried again once it is put right"
+
+# --- Learning a voice ---
+match = VoiceMatch(describe=describe)
+learning = Enrollment("Ana", ["One", "Two"])
+for voice, problem in ((sound(ANA, 20), "short"), (sound(20, 60), "quiet"), (sound(ANA, 60), ""), (sound(FILM, 60), "different")):
+  learning.hear(match, voice)
+  assert learning.problem == problem, (learning.problem, problem)
+assert learning.shown() == {"name": "Ana", "step": 2, "steps": 2, "sentence": "Two", "problem": "different"}
+assert not learning.abandoned
+learning._since -= speakers.ENROLL_PATIENCE_SECS + 1
+assert learning.abandoned
+
+# --- When to ask whose voice it is ---
+over = TalkingOver()
+assert [over.hear(sound(ANA), True) for _ in range(5)] == [False] * 5
+assert [over.hear(sound(QUIET), False) for _ in range(VOICE_PAUSE_FRAMES)] == [False] * (VOICE_PAUSE_FRAMES - 1) + [True], "a short stop counts once it pauses"
+assert over.voice == sound(ANA, 5) and over.frames == 5 + VOICE_PAUSE_FRAMES
+
+# --- In a conversation ---
+class Client:
+  has_turn = False
+  def __init__(self): self.turns = []
+  def is_speech(self, pcm, threshold=0.5): return pcm != sound(QUIET)
+  def reset_vad(self): pass
+  def cancel_speech(self): pass
+  def transcribe(self, pcm, sample_rate=16000):
+    self.turns.append(pcm)
+    return "question"
+  def synthesize(self, text, voice="", speed=1.0): return b"\x00\x10" * 200, 24000
+
+class Brain:
+  name = "fake"
+  def stream_reply(self, text, history, cancel_check=None, on_filler=None): yield "An answer."
+
+class Player:
+  def __init__(self, secs=0.0):
+    self.secs, self.started, self.stopped = secs, threading.Event(), threading.Event()
+  def clear_interrupt(self): self.stopped.clear()
+  def interrupt(self): self.stopped.set()
+  def play_pcm_s16(self, pcm, rate):
+    self.started.set()
+    return not self.stopped.wait(self.secs)
+
+def session(name, player=None, **options):
+  client = Client()
+  overlay = ShellOverlayBridge(tmp / name, enable_ipc=False)
+  engine = VoiceEngine(client, Brain(), player or Player(), overlay, voice="af_heart", voice_match=VoiceMatch(describe=describe), allow_local_reflex=False,
+                       min_silence_secs=0.06, max_silence_secs=0.16, barge_in_frames=4, idle_timeout_secs=0, enable_filler=False, **options)
+  return engine, client, lambda: json.loads(overlay.state_file.read_text())
+
+def until(ready):
+  deadline = time.monotonic() + 5
+  while not ready():
+    assert time.monotonic() < deadline, "waited for nothing"
+    time.sleep(0.005)
+
+def says(level, frames=30):
+  yield from [sound(level)] * frames + [sound(QUIET)] * 20
+
+engine, client, state = session("turns")
+def frames():
+  yield from says(FILM)
+  assert not client.turns and state()["unknown_voices"] == 1
+  yield from says(ANA)
+  until(lambda: client.turns)
+  engine._wait_active_turn(5)
+  assert state()["unknown_voices"] == 0
+  # Once, anyone may speak
+  assert engine._handle_control_command("hear anyone")
+  yield from says(FILM)
+  until(lambda: len(client.turns) == 2)
+  engine._wait_active_turn(5)
+  yield from says(FILM)
+  assert len(client.turns) == 2
+  # Someone Omi knows uses it up too
+  engine._handle_control_command("hear anyone")
+  yield from says(ANA)
+  until(lambda: len(client.turns) == 3)
+  engine._wait_active_turn(5)
+  yield from says(FILM)
+  assert len(client.turns) == 3
+  engine._handle_control_command("hear anyone")
+  engine._hear_anyone_until = time.monotonic() - 1
+  yield from says(FILM)
+  assert len(client.turns) == 3, "the leave to speak runs out"
+engine.run_frames(frames())
+
+# A film doesn't stop a reply, and a short stop does, with all its frames in order
+player = Player(secs=5)
+engine, client, state = session("over", player)
+def frames():
+  yield from says(ANA)
+  assert player.started.wait(5)
+  before = len(heard)
+  yield from [sound(FILM)] * 100
+  assert not player.stopped.is_set() and 0 < len(heard) - before <= 3, "asked now and then, not with every frame"
+  yield from [sound(QUIET)] * 10
+  assert not player.stopped.is_set() and state()["unknown_voices"] == 0
+  yield from [sound(ANA), sound(ANA), sound(QUIET), sound(ANA), sound(ANA)] + [sound(QUIET)] * 20
+  until(lambda: len(client.turns) == 2)  # a gap within a short word doesn't undo it
+  said = client.turns[1]
+  assert sound(ANA, 2) + sound(QUIET) + sound(ANA, 2) + sound(QUIET, VOICE_PAUSE_FRAMES) in said and sound(FILM) not in said
+  player.secs = 0
+  player.stopped.set()
+engine.run_frames(frames())
+
+# What is said just as Omi finishes counts too, whether or not it goes on after
+for after in (0, 2):
+  player = Player(secs=5)
+  engine, client, state = session(f"tail-{after}", player)
+  def frames():
+    yield from says(ANA)
+    assert player.started.wait(5)
+    yield from [sound(ANA)] * 10
+    assert not player.stopped.is_set()
+    player.secs = 0
+    player.stopped.set()
+    engine._wait_active_turn(5)
+    yield from says(ANA, after)
+    until(lambda: len(client.turns) == 2)
+    assert sound(ANA, 10 + after) in client.turns[1]
+  engine.run_frames(frames())
+
+# A film doesn't keep Omi open, in a session or for one question
+for once in (False, True):
+  engine, client, state = session(f"idle-{once}", once=once)
+  engine.idle_timeout_secs = 0.2
+  def frames():
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+      for frame in says(FILM, 10):
+        yield frame
+        time.sleep(0.002)
+    raise AssertionError("still open for the film")
+  engine.run_frames(frames())
+  assert not client.turns
+
+# When it breaks down half way, the panel says so, whoever finds out first
+engine, client, state = session("broken")
+engine.voice_match._describe = lambda voice: (_ for _ in ()).throw(RuntimeError("broken"))
+def frames():
+  with contextlib.redirect_stderr(io.StringIO()):
+    engine.voice_match.knows(sound(FILM, 5))
+    yield from says(FILM)
+  until(lambda: client.turns)
+  assert state()["voice_match"] == "failed"
+engine.run_frames(frames())
+
+# Closing waits for a model that is loading, and none is loaded after that
+loading, loaded = threading.Event(), []
+def load():
+  loading.set()
+  time.sleep(0.2)
+  loaded.append(True)
+  return describe
+with patch("omarchy_voice.speakers.available", return_value=True), patch("omarchy_voice.speakers.VoicePrints", side_effect=load):
+  match = VoiceMatch()
+  threading.Thread(target=match.warm).start()
+  assert loading.wait(5)
+  match.close()
+  assert loaded == [True]
+  match = VoiceMatch()
+  match.close()
+  assert not match.warm() and loaded == [True]
+
+# Only a speaker can answer before something runs, whoever else was just let in
+engine, client, state = session("answer")
+engine._hear_anyone_until = time.monotonic() + 30
+answers = queue.Queue()
+[answers.put(frame) for frame in says(FILM, 8)]
+with patch.object(engine_module, "CONFIRMATION_TIMEOUT", 0.3):
+  assert engine._confirmation_answer(answers, lambda: False, "en") == "" and not client.turns
+[answers.put(frame) for level in (FILM, ANA) for frame in says(level, 8)]
+assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+assert sound(FILM) not in client.turns[0]
+# A film that never pauses before it doesn't take the answer with it
+client.turns.clear()
+with patch.object(engine_module, "CONFIRMATION_UTTERANCE_LIMIT", 0.2):
+  def room():
+    for frame in [sound(FILM)] * 80:
+      answers.put(frame)
+      time.sleep(0.005)
+    for frame in says(ANA, 8):
+      answers.put(frame)
+  threading.Thread(target=room).start()
+  assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+  assert len(client.turns[0]) <= len(sound(FILM)) * (engine_module.VOICE_KEPT_FRAMES + 20)
+# One that goes on right over it leaves time to say it again
+client.turns.clear()
+again = threading.Event()
+client.reset_vad = again.set
+with patch.object(engine_module, "CONFIRMATION_UTTERANCE_LIMIT", 0.1):
+  def room():
+    for frame in [sound(ANA)] * 20:
+      answers.put(frame)
+    while not again.is_set():
+      answers.put(sound(FILM))
+      time.sleep(0.002)
+    for frame in says(ANA, 8):
+      answers.put(frame)
+  threading.Thread(target=room).start()
+  assert engine._confirmation_answer(answers, lambda: False, "en") == "question"
+  assert len(client.turns) == 1 and sound(ANA, 20) not in client.turns[0]
+# Nor does the time running out as it is said
+knows = engine._knows
+def goes_on(*args, **options):
+  known = knows(*args, **options)
+  for _ in range(20 if known else 0):
+    answers.put(sound(QUIET))
+  return known
+for before in (30, 0):
+  while not answers.empty():
+    answers.get()
+  [answers.put(frame) for frame in [sound(FILM)] * before + [sound(ANA)] * 8]
+  with patch.object(engine_module, "CONFIRMATION_TIMEOUT", 0.3), patch.object(engine, "_knows", goes_on):
+    assert engine._confirmation_answer(answers, lambda: False, "en") == "question", before
+assert state()["unknown_voices"] == 0, "listening to anyone isn't offered for an answer"
+
+# Sentences read aloud teach a voice, and aren't answered
+store.clear()
+engine, client, state = session("learn")
+sentences = len(engine_module.voice_phrase("en", "voice.enrollSentences").split("|"))
+def frames():
+  assert engine._handle_control_command("enroll start Ana")
+  assert not engine._handle_control_command("enroll start Bea"), "the first one asked for isn't forgotten"
+  engine._bg_completed.put(("", "News from a task.", "en"))
+  yield sound(QUIET)
+  assert state()["enrolling"]["step"] == 1 and state()["phase"] == "listening"
+  assert not engine._handle_control_command("enroll start Bea"), "one at a time"
+  for _ in range(sentences):
+    assert not engine._active_turn_id, "news waits until it is learnt"
+    yield from says(ANA, 60)
+  assert state()["enrolling"] is None and [s["name"] for s in store.load()["speakers"]] == ["Ana"]
+  assert engine.voice_match.on and not client.turns
+  yield sound(QUIET)
+  until(lambda: engine._active_turn_id)
+  engine._wait_active_turn(5)
+  # Cancelled half way through a sentence, the rest of it isn't a request
+  engine._speech_cooldown_until = 0
+  assert engine._handle_control_command("enroll start Bea")
+  yield from [sound(QUIET)] * 2 + [sound(ANA)] * 30
+  assert engine._handle_control_command("enroll cancel")
+  yield from says(ANA, 30)
+  assert state()["enrolling"] is None and not client.turns and len(store.load()["speakers"]) == 1
+  # Left alone, it gives up
+  engine._handle_control_command("enroll start Bea")
+  yield from [sound(QUIET)] * 2
+  engine._enrollment._since -= speakers.ENROLL_PATIENCE_SECS + 1
+  yield sound(QUIET)
+  assert state()["enrolling"] is None
+  # And on a locked screen, Omi stops instead
+  engine._handle_control_command("enroll start Bea")
+  with patch.object(engine_module, "is_session_locked", return_value=True):
+    yield from [sound(QUIET), *says(ANA, 60)]
+  raise AssertionError("still listening behind the lock screen")
+engine.run_frames(frames())
+assert len(store.load()["speakers"]) == 1
+
+# Without Voice Match, as in the tour, there is nothing to ask for
+engine, client, state = session("none")
+engine.voice_match = None
+assert not engine._handle_control_command("enroll start Ana") and not engine._handle_control_command("speakers reload")
+engine.run_frames(says(FILM))
+assert state()["voice_match"] == ""
+PY
+pass "Voice Match listens only to the voices it knows"

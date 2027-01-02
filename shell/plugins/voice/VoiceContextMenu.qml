@@ -12,6 +12,7 @@ BorderSurface {
     subtitlesRow.contentWidth,
     muteRow.contentWidth,
     historyRow.contentWidth,
+    matchRow.contentWidth,
     openRow.contentWidth,
     stopRow.contentWidth
   )
@@ -69,6 +70,14 @@ BorderSurface {
       text: Commons.I18n.t("voice.history")
       checked: hud.historyOpen
       onTriggered: hud.toggleHistory()
+    }
+
+    PopupMenuRow {
+      id: matchRow
+      visible: hud.voiceMatch !== ""
+      text: Commons.I18n.t("voice.voiceMatch")
+      checked: hud.voiceMatch === "ready" && hud.speakers.enabled && hud.speakers.list.some(speaker => speaker.enabled)
+      onTriggered: hud.toggleSpeakers()
     }
 
     Rectangle {

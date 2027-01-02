@@ -135,11 +135,28 @@ function stateFromPayload(payloadJson) {
     replyText: replyText,
     rightToLeft: parsed.right_to_left === true,
     effect: effect,
+    voiceMatch: active ? String(parsed.voice_match || "") : "",
+    enrolling: active && parsed.enrolling ? parsed.enrolling : null,
+    unknownVoices: active ? number(parsed.unknown_voices, 0, 0, Infinity) : 0,
     keys: active && Array.isArray(parsed.keys) ? parsed.keys.map(String) : [],
     yourTurn: parsed.your_turn === true,
     confirmation: confirmation,
     command: command,
     directory: directory
+  }
+}
+
+function parseSpeakers(jsonText) {
+  var stored = null
+  try {
+    stored = JSON.parse(jsonText)
+  } catch (e) {}
+  var speakers = stored && Array.isArray(stored.speakers) ? stored.speakers : []
+  return {
+    enabled: !!stored && stored.enabled === true,
+    sensitivity: stored && ["relaxed", "strict"].indexOf(stored.sensitivity) >= 0 ? stored.sensitivity : "normal",
+    list: speakers.filter(speaker => speaker && speaker.id && speaker.name)
+      .map(speaker => ({ id: String(speaker.id), name: String(speaker.name), enabled: speaker.enabled !== false }))
   }
 }
 
@@ -279,6 +296,7 @@ if (typeof module !== "undefined") {
     number: number,
     nearestHue: nearestHue,
     stateFromPayload: stateFromPayload,
+    parseSpeakers: parseSpeakers,
     spokenWord: spokenWord,
     wordPage: wordPage,
     parseHistory: parseHistory,

@@ -70,6 +70,7 @@ from .language import (
 )
 from . import conversation, hearing, speech, word_timing
 from .preview import PreviewSpeechClient, VoiceTurnPreview
+from .speakers import Enrollment, VoiceMatch
 from .voice_setup import (
   VoiceUnavailable, best_voice, notify, notify_installing, recommended_voice, send_offer, setup_with_notifications,
 )
@@ -86,6 +87,13 @@ BARGE_IN_FRAMES = 4
 SPEAKER_BARGE_IN_FRAMES = 5
 SPEAKER_BARGE_IN_VAD = 0.78
 SPEAKER_BARGE_IN_RMS = 0.015
+# For a voice that talks over Omi: a stop is shorter than the first check, so it counts once it pauses.
+VOICE_CHECK_FRAMES = 20
+VOICE_RECHECK_FRAMES = 47
+VOICE_PAUSE_FRAMES = 6
+VOICE_KEPT_FRAMES = 64
+UNKNOWN_VOICES_SECS = 20.0
+HEAR_ANYONE_SECS = 30.0
 MIC_PREAMP_GAIN = 4.0
 POST_SPEECH_GUARD_SECS = 0.60
 CONFIRMATION_TIMEOUT = 10.0
@@ -1013,6 +1021,9 @@ class ShellOverlayBridge:
       "brain": "",
       "aec": False,
       "bg_tasks": 0,
+      "voice_match": "",
+      "enrolling": None,
+      "unknown_voices": 0,
       "pid": os.getpid(),
       "updated_at": time.time(),
     }
@@ -1057,6 +1068,34 @@ class ShellOverlayBridge:
         self._ipc_event.set()
 
 
+class TalkingOver:
+  """Speech over Omi or a film, and when to ask whose it is: once there is enough, now and then as it goes on, and as it pauses."""
+
+  def __init__(self) -> None:
+    self.clear()
+
+  def clear(self) -> None:
+    self.voice = bytearray()  # the latest frames with speech in them
+    self.speech = self.pause = self.frames = 0
+
+  @property
+  def paused(self) -> bool:
+    return self.pause == VOICE_PAUSE_FRAMES
+
+  def hear(self, frame: bytes, is_speech: bool) -> bool:
+    if is_speech:
+      self.speech += 1
+      self.pause = 0
+      self.voice += frame
+      del self.voice[:-VOICE_RECHECK_FRAMES * len(frame)]
+    elif self.speech:
+      self.pause += 1
+    else:
+      return False
+    self.frames += 1
+    return self.paused or (is_speech and (self.speech == VOICE_CHECK_FRAMES or self.speech % VOICE_RECHECK_FRAMES == 0))
+
+
 class VoiceEngine:
   """Coordinates capture, VAD/turn detection, streaming LLM->TTS, and instant barge-in."""
 
@@ -1088,8 +1127,16 @@ class VoiceEngine:
     muted: bool = False,
     on_history_change: Callable[[], None] | None = None,
     control_dir: Path | None = None,
+    voice_match: VoiceMatch | None = None,
   ) -> None:
     self.client = client
+    self.voice_match = voice_match
+    self._voice_match_shown = ""
+    self._unknown_voices: list[float] = []  # when they spoke
+    self._hear_anyone_until = 0.0
+    self._enroll_lock = threading.Lock()
+    self._enroll_next = ""  # whose voice to learn once Omi is free
+    self._enrollment: Enrollment | None = None
     self.brain = brain
     self.player = player
     self._muted = threading.Event()
@@ -1291,7 +1338,101 @@ class VoiceEngine:
     if data == "clear":
       self.clear_history()
       return True
+    if self.voice_match is None:
+      return False
+    if data == "speakers reload":
+      self.reload_speakers()
+      return True
+    if data == "hear anyone":
+      self._hear_anyone_until = time.monotonic() + HEAR_ANYONE_SECS
+      self._forget_unknown_voices()
+      return True
+    if data.startswith("enroll start ") and self._enrollment is None and not self._enroll_next:
+      self._enroll_next = data.removeprefix("enroll start ")
+      return True
+    if data == "enroll cancel":
+      self.cancel_enrollment()
+      return True
     return False
+
+  def reload_speakers(self) -> None:
+    self.voice_match.reload()
+    self._forget_unknown_voices()
+    threading.Thread(target=self._get_voice_match_ready, daemon=True).start()
+
+  def _get_voice_match_ready(self) -> None:
+    if self.voice_match.on:
+      self.voice_match.warm()
+    self._show_voice_match()
+
+  def _show_voice_match(self) -> None:
+    status = self.voice_match.status
+    if status != self._voice_match_shown:
+      self._voice_match_shown = status
+      self.overlay.update(voice_match=status)
+
+  def _forget_unknown_voices(self) -> None:
+    if self._unknown_voices:
+      self._unknown_voices = []
+      self.overlay.update(unknown_voices=0)
+
+  def _knows(self, voice: bytes, *, over_omi: bool = False, answer: bool = False) -> bool:
+    """Whether to listen to who said this. An answer lets something run, so anyone else's doesn't count."""
+    if self.voice_match is None:
+      return True
+    known = self.voice_match.knows(voice)
+    self._show_voice_match()  # it may have failed
+    if known:
+      self._forget_unknown_voices()
+      if not answer:
+        self._hear_anyone_until = 0.0  # it was for this one
+      return True
+    now = time.monotonic()
+    if not answer and now < self._hear_anyone_until:
+      self._hear_anyone_until = 0.0
+      return True
+    _vlog("unknown_voice", over_omi=over_omi)
+    if not over_omi and not answer:  # letting anyone speak wouldn't help there
+      self._unknown_voices = [*(at for at in self._unknown_voices if now - at < UNKNOWN_VOICES_SECS), now]
+      self.overlay.update(unknown_voices=len(self._unknown_voices))
+    return False
+
+  def _start_enrollment(self) -> None:
+    with self._enroll_lock:
+      name, self._enroll_next = self._enroll_next, ""
+      if name:
+        self._enrollment = Enrollment(name, voice_phrase(self.requested_language, "voice.enrollSentences").split("|"))
+        self.overlay.update(active=True, phase="listening", user_text="", assistant_text="", text_reply=False,
+                            enrolling=self._enrollment.shown())
+
+  def cancel_enrollment(self) -> None:
+    with self._enroll_lock:
+      self._enroll_next, self._enrollment = "", None
+      self.overlay.update(enrolling=None)
+
+  def _learn(self, voice: bytes) -> None:
+    enrollment = self._enrollment
+    if enrollment is None:  # cancelled meanwhile
+      return
+    if is_session_locked():
+      self._stop_event.set()
+      return
+    enrollment.hear(self.voice_match, voice)
+    with self._enroll_lock:
+      if self._enrollment is not enrollment:
+        return
+      if enrollment.done:
+        try:
+          self.voice_match.store.add(enrollment.name, enrollment.takes)
+        except OSError as exc:
+          print(f"omarchy-voice: {exc}", file=sys.stderr)
+          enrollment.takes.pop()
+          enrollment.problem = "failed"
+        else:
+          self.voice_match.reload()
+          self._enrollment = None
+      self.overlay.update(enrolling=self._enrollment.shown() if self._enrollment else None)
+    self._show_voice_match()
 
   def _start_control_server(self) -> None:
     if self._control_dir is None:
@@ -1912,17 +2053,54 @@ class VoiceEngine:
       self._confirmation_active.clear()
 
   def _confirmation_answer(self, frames: queue.Queue[bytes], rejected: Callable[[], bool], language: str) -> str:
-    deadline = time.monotonic() + CONFIRMATION_TIMEOUT
+    deadline = gives_up = time.monotonic() + CONFIRMATION_TIMEOUT
     utterance = bytearray()
-    onset: deque[bytes] = deque(maxlen=8)
     silent = 0
-    while not rejected() and time.monotonic() < deadline:
+    # With Voice Match on, nothing counts as an answer before Omi knows who is speaking.
+    only_known = self.voice_match is not None and self.voice_match.on
+    known = not only_known
+    speaker = TalkingOver()
+    onset: deque[bytes] = deque(maxlen=VOICE_KEPT_FRAMES if only_known else 8)
+
+    def knows_speaker() -> bool:
+      nonlocal known, silent, deadline
+      spoken = speaker.frames + 8
+      known = speaker.speech >= BARGE_IN_FRAMES and self._knows(bytes(speaker.voice), answer=True)
+      if not known and speaker.paused and speaker.speech > VOICE_CHECK_FRAMES:  # a short answer right after a film's voice
+        spoken = VOICE_CHECK_FRAMES + VOICE_PAUSE_FRAMES
+        known = self._knows(bytes(speaker.voice[-VOICE_CHECK_FRAMES * FRAME_SAMPLES * 2:]), answer=True)
+      if known:
+        utterance.extend(b"".join(list(onset)[-spoken:]))
+        silent = speaker.pause
+        deadline = time.monotonic() + CONFIRMATION_UTTERANCE_LIMIT
+      return known
+
+    while not rejected():
+      if time.monotonic() >= deadline and (known or not knows_speaker()):
+        if not only_known or time.monotonic() >= gives_up:
+          break
+        # A film went on right over the answer. What it was isn't for Omi to guess, but there is time to say it again.
+        known, deadline = False, gives_up
+        utterance.clear()
+        onset.clear()
+        speaker.clear()
+        self.client.reset_vad()
       try:
         frame = frames.get(timeout=0.05)
       except queue.Empty:
         continue
       vad_frame = soft_preamp_pcm(frame, self.mic_preamp_gain) if self.mic_preamp_gain > 1.0 else frame
-      if self.client.is_speech(vad_frame, threshold=VAD_THRESHOLD):
+      is_speech = self.client.is_speech(vad_frame, threshold=VAD_THRESHOLD)
+      if not known:
+        onset.append(frame)
+        if speaker.hear(frame, is_speech) and not knows_speaker() and speaker.paused:
+          speaker.clear()
+          self.client.reset_vad()
+        if not known:
+          # Whoever began in time gets the moment it takes to know them.
+          deadline = gives_up + (1.0 if 0 < speaker.speech < VOICE_CHECK_FRAMES else 0.0)
+        continue
+      if is_speech:
         if not utterance:
           deadline = time.monotonic() + CONFIRMATION_UTTERANCE_LIMIT
           utterance.extend(b"".join(onset))
@@ -2312,14 +2490,18 @@ class VoiceEngine:
     in_speech = False
     speech_frames = 0
     speech_buf = bytearray()
+    voice = bytearray()  # the frames of it with speech in them
+    known_voice = False  # from talking over Omi
+    learning = False  # from a sentence read aloud, which is not for Omi to answer
     pre_roll: list[bytes] = []
     silence_frames = 0
     smart_turn_incomplete = False
     prepared: VoiceTurnPreview | None = None
     barge_in_frames = 0
+    over_omi = TalkingOver()
     was_gated = False
     was_active_turn = False
-    last_activity = opened_at = time.monotonic()
+    last_activity = before_speech = opened_at = time.monotonic()
     greeted = self.greet_after_secs is None
     frames = iter(frame_iter)
 
@@ -2335,6 +2517,8 @@ class VoiceEngine:
       brain=self.brain.name,
       aec=self.aec_active,
     )
+    if self.voice_match is not None:
+      threading.Thread(target=self._get_voice_match_ready, daemon=True).start()
 
     try:
       for frame in frames:
@@ -2346,6 +2530,7 @@ class VoiceEngine:
           self._feed_confirmation(frame)
           pre_roll.clear()
           barge_in_frames = 0
+          over_omi.clear()
           last_activity = now
           continue
 
@@ -2390,53 +2575,76 @@ class VoiceEngine:
         # aren't clipped, and let sustained user speech interrupt or correct the pending turn.
         if speaking_now or thinking_now:
           was_active_turn = True
+          only_known = self.voice_match is not None and self.voice_match.on
           pre_roll.append(frame)
-          if len(pre_roll) > barge_in_needed + 8:
+          if len(pre_roll) > (VOICE_KEPT_FRAMES if only_known else barge_in_needed + 8):
             pre_roll.pop(0)
-          if is_speech:
-            barge_in_frames += 1
-            if barge_in_frames >= barge_in_needed:
-              _vlog(
-                "barge_in",
-                phase="speaking" if speaking_now else "thinking",
-                raw_rms=round(raw_rms, 4),
-                frames=barge_in_frames,
-              )
-              self._cancel_active_turn()
-              # Immediately transition to listening so subsequent frames accumulate cleanly
-              # even while the cancelled turn thread finishes unwinding.
-              self._speaking_event.clear()
-              self._thinking_event.clear()
-              self.overlay.update(active=True, phase="listening", assistant_text="")
-              was_active_turn = False
-              in_speech = True
-              speech_frames = barge_in_needed
-              speech_buf = bytearray(b"".join(pre_roll))
-              pre_roll.clear()
-              silence_frames = 0
-              barge_in_frames = 0
-              last_activity = now
+          if only_known:
+            barge_in = over_omi.hear(frame, is_speech) and over_omi.speech >= barge_in_needed and self._knows(bytes(over_omi.voice), over_omi=True)
+            if over_omi.paused and not barge_in:
+              over_omi.clear()
           else:
+            barge_in_frames = barge_in_frames + 1 if is_speech else 0
+            barge_in = barge_in_frames >= barge_in_needed
+          if barge_in:
+            _vlog(
+              "barge_in",
+              phase="speaking" if speaking_now else "thinking",
+              raw_rms=round(raw_rms, 4),
+              frames=over_omi.speech if only_known else barge_in_frames,
+            )
+            self._cancel_active_turn()
+            # Immediately transition to listening so subsequent frames accumulate cleanly
+            # even while the cancelled turn thread finishes unwinding.
+            self._speaking_event.clear()
+            self._thinking_event.clear()
+            self.overlay.update(active=True, phase="listening", assistant_text="")
+            was_active_turn = False
+            in_speech = True
+            known_voice = only_known
+            learning = False
+            speech_frames = barge_in_needed
+            voice = over_omi.voice
+            speech_buf = bytearray(b"".join(pre_roll[-(over_omi.frames + 8):] if only_known else pre_roll))
+            pre_roll.clear()
+            silence_frames = over_omi.pause
+            over_omi.clear()
             barge_in_frames = 0
+            last_activity = now
           continue
 
         if was_active_turn:
           was_active_turn = False
+          del pre_roll[:-(over_omi.frames + barge_in_needed + 8)]
           self.client.reset_vad()
+          if over_omi.speech >= barge_in_needed:  # said as Omi finished, before there was a moment to ask whose it is
+            in_speech = True
+            known_voice = learning = False
+            before_speech, last_activity = last_activity, now
+            speech_frames, silence_frames = over_omi.speech, over_omi.pause
+            voice = over_omi.voice
+            speech_buf = bytearray(b"".join(pre_roll))
+            pre_roll.clear()
+          over_omi.clear()
 
         if is_speech:
           if prepared is not None:
             prepared.cancel()
             prepared = None
-          last_activity = time.monotonic()
           if not in_speech:
             in_speech = True
+            before_speech = last_activity
+            known_voice = False
+            learning = self._enrollment is not None
+            voice = bytearray()
             speech_frames = 0
             speech_buf = bytearray(b"".join(pre_roll))
             pre_roll.clear()
             self.overlay.update(active=True, phase="listening")
+          last_activity = time.monotonic()
           speech_frames += 1
           speech_buf.extend(frame)
+          voice.extend(frame)
           silence_frames = 0
           smart_turn_incomplete = False
           if len(speech_buf) >= int(MAX_UTTERANCE_SECS * SAMPLE_RATE * 2):
@@ -2447,6 +2655,12 @@ class VoiceEngine:
             silence_frames = 0
             smart_turn_incomplete = False
             self.client.reset_vad()
+            if learning:
+              self._learn(bytes(voice))
+              continue
+            if not known_voice and not self._knows(bytes(voice)):
+              last_activity = before_speech
+              continue
             self._start_turn(utterance)
             if self.once:
               self._wait_once_turn(frames)
@@ -2454,12 +2668,16 @@ class VoiceEngine:
         elif in_speech:
           speech_buf.extend(frame)
           silence_frames += 1
+          has_turn = getattr(self.client, "has_turn", False) and not learning
           # Start private work while the normal endpoint is still gathering silence.
-          if silence_frames == PREVIEW_SILENCE_FRAMES < min_silence_frames and speech_frames >= MIN_SPEECH_FRAMES:
+          if (
+            silence_frames == PREVIEW_SILENCE_FRAMES < min_silence_frames and speech_frames >= MIN_SPEECH_FRAMES and not learning
+            and (known_voice or self.voice_match is None or self.voice_match.knows(bytes(voice)))
+          ):
             preview_pcm = bytes(speech_buf) + bytes(FRAME_SAMPLES * 2 * (min_silence_frames - silence_frames))
             prepared = self._start_preview(preview_pcm)
           turn_complete = False
-          if silence_frames >= min_silence_frames and getattr(self.client, "has_turn", False):
+          if silence_frames >= min_silence_frames and has_turn:
             # Poll Smart Turn every 4 silence frames (~128ms) so HTTP inference never stalls capture.
             if (silence_frames - min_silence_frames) % 4 == 0:
               tc = self.client.turn_complete(bytes(speech_buf), threshold=SMART_TURN_THRESHOLD)
@@ -2473,7 +2691,7 @@ class VoiceEngine:
           if not turn_complete:
             if silence_frames >= silence_limit:
               turn_complete = True
-            elif not getattr(self.client, "has_turn", False) and silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
+            elif not has_turn and not learning and silence_frames >= max(min_silence_frames + 4, int(0.45 / frame_secs)):
               turn_complete = True
 
           if turn_complete:
@@ -2486,7 +2704,14 @@ class VoiceEngine:
             smart_turn_incomplete = False
             self.client.reset_vad()
             last_activity = time.monotonic()
-            if had_enough_speech:
+            if had_enough_speech and learning:
+              self._learn(bytes(voice))
+            elif had_enough_speech and not known_voice and not self._knows(bytes(voice)):
+              last_activity = before_speech  # a film doesn't keep Omi waiting
+              if prepared is not None:
+                prepared.cancel()
+                prepared = None
+            elif had_enough_speech:
               self._start_turn(utterance, prepared)
               prepared = None
               if self.once:
@@ -2496,8 +2721,16 @@ class VoiceEngine:
           pre_roll.append(frame)
           if len(pre_roll) > 12:
             pre_roll.pop(0)
-          if self._bg_task_count() > 0:
+          if self._bg_task_count() > 0 or self._enrollment is not None:
             last_activity = now
+          if self._enrollment is not None:
+            if self._enrollment.abandoned:
+              self.cancel_enrollment()
+            continue
+          if self._enroll_next and not self._turn_active.is_set() and now >= self._speech_cooldown_until:
+            greeted = True
+            self._start_enrollment()
+            continue
           if not greeted and now - opened_at >= self.greet_after_secs:
             greeted = True
             if self._active_turn_id == 0 and (greeting := self._greeting()):  # nobody has said anything yet
@@ -2529,6 +2762,8 @@ class VoiceEngine:
       if self._stop_event.is_set() and hasattr(self.client, "abort_all"):
         self.client.abort_all()
       self._wait_active_turn(timeout=0.3 if self._stop_event.is_set() else 0.8)
+      if self.voice_match is not None:
+        self.voice_match.close()
       self.overlay.update(active=False, phase="idle")
 
 
@@ -2623,6 +2858,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
             muted=load_mute_preference(),
             on_history_change=_flush_conversation,
             control_dir=rdir,
+            voice_match=VoiceMatch(),
           )
           engine_box.append(engine)
           active_engine = engine

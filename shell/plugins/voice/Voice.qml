@@ -37,7 +37,12 @@ Item {
   property bool menuOpen: false
   property bool historyOpen: false
   property string historyTab: "conversation"
-  readonly property bool popupOpen: (menuOpen || historyOpen) && confirmation === ""
+  property bool speakersOpen: false
+  property string voiceMatch: ""  // ready, missing, failed, or nothing when Omi isn't listening for voices, as in the tour
+  property var enrolling: null
+  property int unknownVoices: 0
+  property var speakers: VoiceModel.parseSpeakers("")
+  readonly property bool popupOpen: (menuOpen || historyOpen || speakersOpen) && confirmation === ""
   property string subtitleUserText: ""
   property string subtitleAssistantText: ""
   property bool subtitlesDone: false  // the words stay as they are while they fade
@@ -65,6 +70,7 @@ Item {
   readonly property string configFilePath: configHome !== "" ? (configHome + "/omarchy/voice.json") : ""
   readonly property string userEffectsDir: configHome !== "" ? (configHome + "/omarchy/voice/effects") : ""
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || ((Quickshell.env("HOME") || "") + "/.local/state")
+  readonly property string speakersPath: stateHome !== "" ? (stateHome + "/omarchy/voice-speakers.json") : ""
   readonly property string notifLivePath: stateHome !== "" ? (stateHome + "/omarchy/notifications/live.json") : ""
   readonly property string notifHistoryPath: stateHome !== "" ? (stateHome + "/omarchy/notifications/history.json") : ""
   readonly property string effectSource: VoiceModel.effectSource(root.effect, root.userEffectsDir, Commons.Color.pick("omi.shape", ""))
@@ -259,17 +265,32 @@ Item {
 
   function toggleMenu() {
     if (!root.opened || root.confirmation !== "") return
-    if (root.historyOpen) {
-      root.historyOpen = false
+    if (root.historyOpen || root.speakersOpen) {
+      root.closePopups()
       root.menuOpen = true
       return
     }
     root.menuOpen = !root.menuOpen
+    if (root.menuOpen) speakersFile.reload()
+  }
+
+  function toggleSpeakers() {
+    if (!root.opened || root.confirmation !== "" || root.voiceMatch === "") return
+    var open = !root.speakersOpen
+    root.closePopups()
+    root.speakersOpen = open
+    if (open) speakersFile.reload()
+  }
+
+  // Keys go to what closes the popup, once a field in it is done with them.
+  function focusPopup() {
+    popupBackdrop.forceActiveFocus()
   }
 
   function toggleHistory() {
     if (!root.opened || root.confirmation !== "") return
     root.menuOpen = false
+    root.speakersOpen = false
     root.historyOpen = !root.historyOpen
     if (root.historyOpen) {
       if (root.conversationFilePath !== "") conversationFile.reload()
@@ -281,6 +302,7 @@ Item {
   function closePopups() {
     root.menuOpen = false
     root.historyOpen = false
+    root.speakersOpen = false
   }
 
   function rebuildNotifications() {
@@ -302,6 +324,8 @@ Item {
       directory = next.directory
       keys = next.keys
       yourTurn = next.yourTurn
+      voiceMatch = next.voiceMatch
+      unknownVoices = next.unknownVoices
 
       // Once Omi listens again, the last words stay up for a moment and go.
       if (next.phase === "listening") {
@@ -321,7 +345,12 @@ Item {
       }
     }
     confirmation = next.confirmation
+    var learnt = enrolling !== null && next.enrolling === null
+    var asked = enrolling === null && next.enrolling !== null
+    enrolling = next.enrolling
     opened = next.opened
+    if (learnt) speakersFile.reload()
+    if (asked && !speakersOpen) toggleSpeakers()  // from a terminal, or through Omi
   }
 
   function applyConfig(configJson) {
@@ -399,6 +428,16 @@ Item {
   }
 
   FileView {
+    id: speakersFile
+    path: root.speakersPath
+    watchChanges: root.speakersOpen
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.speakers = VoiceModel.parseSpeakers(text())
+    onLoadFailed: root.speakers = VoiceModel.parseSpeakers("")
+  }
+
+  FileView {
     id: notifLiveFile
     path: root.notifLivePath
     watchChanges: root.historyOpen
@@ -466,6 +505,10 @@ Item {
       root.toggleHistory()
       return root.historyOpen ? "open" : "closed"
     }
+    function toggleSpeakers(): string {
+      root.toggleSpeakers()
+      return root.speakersOpen ? "open" : "closed"
+    }
     function close(): string {
       root.close()
       return "ok"
@@ -482,10 +525,11 @@ Item {
       Region { item: effectLoader.item && effectLoader.item.openHitArea ? effectLoader.item.openHitArea : null }
       Region { item: commandPreview.visible ? commandPreview : null }
       Region { item: replyPreview.visible ? replyPreview : null }
+      Region { item: unknownVoiceChip.visible ? unknownVoiceChip : null }
       Region { item: root.popupOpen ? popupBackdrop : null }
     }
 
-    // Takes the click or Escape that closes the menu or the history.
+    // Takes the click or Escape that closes the menu, the history or the speakers.
     MouseArea {
       id: popupBackdrop
       anchors.fill: parent
@@ -610,6 +654,15 @@ Item {
 
     HistoryDrawer {
       id: historyDrawer
+      hud: root
+    }
+
+    SpeakersDrawer {
+      hud: root
+    }
+
+    UnknownVoiceChip {
+      id: unknownVoiceChip
       hud: root
     }
 
