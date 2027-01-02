@@ -27,7 +27,7 @@ fi
 
 # A percentage of one core. Drawn by the GPU, a screensaver uses a point or two.
 budget=10
-look=$(mktemp -d -p "${TMPDIR:-/tmp}" look-XXXXXX)
+look=$(mktemp -d -p "${TMPDIR:-/tmp}" look-XXXXXX) || exit 1
 
 # While the display is off nothing on screen draws, and the pictures would
 # never come.
@@ -39,8 +39,8 @@ fi
 timeout $((seconds + 15)) omarchy-screensaver-run "$name" --look "$look" "$seconds" 2>"$look/log"
 grep -v "SCREENSAVER_FPS" "$look/log" >&2
 
-if [[ ! -f $look/late.png ]]; then
-  echo "The screensaver did not run." >&2
+if [[ ! -s $look/early.png || ! -s $look/late.png ]]; then
+  echo "The screensaver did not produce both pictures." >&2
   exit 1
 fi
 
