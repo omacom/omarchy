@@ -142,6 +142,16 @@ OMARCHY_TEST_CONFIRM=1 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
 [[ ! -e $marker ]] || fail "declining Remove Preinstalls changes nothing"
 pass "declining Remove Preinstalls changes nothing"
 
+mkdir "$marker"
+"$ROOT/bin/omarchy-install-preinstalls" >/dev/null 2>&1 && fail "restore reports a marker it cannot clear"
+rmdir "$marker"
+ln -s "$test_tmp/missing/marker" "$marker"
+: >"$pkg_log"
+"$ROOT/bin/omarchy-remove-preinstalls" >/dev/null 2>&1 && fail "removal reports a marker it cannot write"
+[[ ! -s $pkg_log ]] || fail "removal keeps packages when the opt-out cannot be recorded"
+unlink "$marker"
+pass "preinstall commands stop if the opt-out marker cannot be updated"
+
 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
 [[ -f $marker ]] || fail "Remove Preinstalls records the opt-out"
 pass "Remove Preinstalls records the opt-out"
