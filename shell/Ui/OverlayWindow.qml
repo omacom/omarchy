@@ -62,9 +62,11 @@ PanelWindow {
   // wl_surface.enter instead of revealing at the primary screen's scale. Once
   // confirmed, focus changes on other monitors (e.g. cursor movement over a
   // click-through OSD) do not blank the showing overlay. Fractional scale uses
-  // units of 1/120; compare in those units to tolerate floating point rounding.
+  // units of 1/120; compare in those units to tolerate floating point rounding,
+  // clamping sub-1x scales up to 1 because Qt clamps surface DPR there.
   readonly property bool scaleMatches: !!targetMonitor
-    && Math.round(devicePixelRatio * 120) === Math.round(targetMonitor.scale * 120)
+    && targetMonitor.scale > 0
+    && Math.round(devicePixelRatio * 120) === Math.round(Math.max(1, targetMonitor.scale) * 120)
   // Latch focus confirmation from an unconfirmed predicate so scaleReady never
   // triggers a synchronous write to its own dependency (focusConfirmed).
   readonly property bool strictFocusMatch: geometryReady && scaleMatches
