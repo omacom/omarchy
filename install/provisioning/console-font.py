@@ -187,14 +187,15 @@ def patch(width: int, height: int, glyphs: list[bytes], table: list[list[int]]) 
     # patterns cannot be appended as new slots. Reuse glyph slots that carry no
     # codepoint; Terminus maps all 512, so fall back to its last slots, which
     # hold rarely used symbols, and drop their old codepoints.
-    protected = {0x0149, 0x20A7, 0x20AC}
+    # Keep the euro sign and the characters setup's aliases draw through (such as
+    # √ for ✓) in their own slots. Overwrite only the slots actually reused:
+    # clearing every candidate up front would drop the mappings of the candidates
+    # left over, which is what cost setup its punctuation.
+    protected = {0x0149, 0x20A7, 0x20AC} | set(ALIASES.values())
     unused = [index for index, codepoints in enumerate(table) if not codepoints]
     if not unused:
-      # Drop only slots whose codepoints are not needed (keep euro and friends).
       unused = [index for index in range(len(glyphs) - 64, len(glyphs))
                 if not (set(table[index]) & protected)]
-      for index in unused:
-        table[index] = []
     generated = [UPPER_HALF, LOWER_HALF] + sorted(BRAILLE_USED)
     for codepoint in generated:
         if codepoint in owner:
