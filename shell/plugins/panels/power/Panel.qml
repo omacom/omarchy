@@ -767,57 +767,49 @@ Panel {
             }
           }
 
-          Row {
+          // One column, so every label keeps the panel's full width: in two
+          // columns most translations lost the end of a label to the value.
+          Column {
             width: parent.width
-            spacing: Style.space(20)
+            spacing: Style.spacing.labelGap
 
-            Column {
-              width: (parent.width - parent.spacing) / 2
-              spacing: Style.spacing.labelGap
+            InfoPair {
+              label: Commons.I18n.t("power.screenOn")
+              value: root.usageDuration(root.usage.screen)
+            }
+
+            InfoPair {
+              label: Commons.I18n.t("power.batteryUsed")
+              value: Commons.I18n.formatNumber(Math.round(root.usage.used)) + "%"
+            }
+
+            Item {
+              width: parent.width
+              implicitHeight: sleepPair.implicitHeight
 
               InfoPair {
-                label: Commons.I18n.t("power.screenOn")
-                value: root.usageDuration(root.usage.screen)
+                id: sleepPair
+                label: Commons.I18n.t("power.deepSleep")
+                value: root.sleepShort || "—"
+                valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
               }
 
-              Item {
-                width: parent.width
-                implicitHeight: sleepPair.implicitHeight
+              MouseArea {
+                id: sleepMouse
+                anchors.fill: parent
+                hoverEnabled: true
+              }
 
-                InfoPair {
-                  id: sleepPair
-                  label: Commons.I18n.t("power.deepSleep")
-                  value: root.sleepShort || "—"
-                  valueColor: root.sleepLowS0ix ? Commons.Color.warning : root.bar.foreground
-                }
-
-                MouseArea {
-                  id: sleepMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                }
-
-                PanelToolTip {
-                  visible: root.sleepTooltip !== "" && sleepMouse.containsMouse
-                  text: root.sleepTooltip
-                  fontFamily: root.bar.fontFamily
-                }
+              PanelToolTip {
+                visible: root.sleepTooltip !== "" && sleepMouse.containsMouse
+                text: root.sleepTooltip
+                fontFamily: root.bar.fontFamily
               }
             }
 
-            Column {
-              width: (parent.width - parent.spacing) / 2
-              spacing: Style.spacing.labelGap
-
-              InfoPair {
-                label: Commons.I18n.t("power.batteryUsed")
-                value: Commons.I18n.formatNumber(Math.round(root.usage.used)) + "%"
-              }
-
-              InfoPair {
-                label: Commons.I18n.t("power.standby")
-                value: root.standbyRemaining || "—"
-              }
+            InfoPair {
+              label: Commons.I18n.t("power.standby")
+              value: root.standbyRemaining || "—"
             }
           }
 
