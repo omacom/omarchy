@@ -73,10 +73,15 @@ moved = opened(floating())
 assert(#moved == 1 and moved[1].y == 26 + 20, "the titlebar allowance follows plugin.hyprbars.bar_height")
 bar_height = 30
 
+-- A Chromium browser on the system title bar — the default for new profiles —
+-- gets Omarchy's titlebar (its no_bar rule only exempts client-decorated
+-- windows), so it keeps the allowance and its controls clear the bar.
+moved = opened(floating({ class = "google-chrome" }))
+assert(#moved == 1 and moved[1].y == 26 + 30, "a system-decorated Chromium window keeps the titlebar allowance")
+
 -- Windows the no_bar rules leave bare carry the titlebar tag too, but get no
--- allowance: self-framed browsers, webcam overlays, the Hermes HUD, and pip.
+-- allowance: webcam overlays, the Hermes HUD, and pip.
 for _, bare in ipairs({
-  floating({ class = "google-chrome" }),
   floating({ class = "WebcamOverlay-small" }),
   floating({ class = "com.nousresearch.hermes", title = "Hermes HUD" }),
   floating({ tags = { "omarchy-titlebar*", "pip*" } }),

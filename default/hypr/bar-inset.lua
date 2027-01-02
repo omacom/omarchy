@@ -23,9 +23,14 @@ local WEBCAM_OVERLAY_CLASS_PATTERNS = {
 local HERMES_CLASS_PATTERNS = { "^Hermes$", "^com%.nousresearch%.hermes$" }
 
 -- Height of the added titlebar on this window, 0 when it has none: hyprbars
--- not loaded, no titlebar tag, or a no_bar rule matching (the same rules
--- workspace-modes.lua sets: self-framed browsers keep their own frame, and
--- pip/overlay/HUD windows stay bare).
+-- not loaded, no titlebar tag, or a no_bar rule leaving it bare (the pip,
+-- webcam-overlay and Hermes HUD rules in workspace-modes.lua). Chromium
+-- browsers keep the allowance: their no_bar rule only exempts client-decorated
+-- windows, and a browser on the system title bar — the default for new
+-- profiles — gets Omarchy's titlebar, which the clamp must clear. One drawing
+-- its own frame sees a gap of the bar height instead, the safer of the two
+-- mistakes now that the window object carries no decoration mode to tell the
+-- two apart.
 local function added_titlebar_height(window)
   if not (hl.plugin and hl.plugin.hyprbars) then
     return 0
@@ -34,9 +39,6 @@ local function added_titlebar_height(window)
     return 0
   end
   local class = window.class or ""
-  if o.matches_any(class, o.chromium_browser_patterns) then
-    return 0
-  end
   if o.matches_any(class, WEBCAM_OVERLAY_CLASS_PATTERNS) then
     return 0
   end
