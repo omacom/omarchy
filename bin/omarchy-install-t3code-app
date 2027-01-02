@@ -39,9 +39,11 @@ else
   arch_suffix=""
 fi
 
-work=$(mktemp -d)
-download="$APP_DIR/.T3-Code.AppImage.download"
-trap 'rm -rf "$work" "$download"' EXIT
+# Keep each install's download private and on the same filesystem as the final move.
+mkdir -p "$APP_DIR"
+work=$(mktemp -d "$APP_DIR/.install.XXXXXX")
+download="$work/T3-Code.AppImage"
+trap 'rm -rf "$work"' EXIT
 
 # The app's own updater reads these feeds, so the install starts from the
 # release it would update to. GitHub's "latest" is the newest stable release;
@@ -68,7 +70,6 @@ if [[ -z $version || -z $sha512 || ! $file =~ ^T3-Code-[A-Za-z0-9._-]+\.AppImage
 fi
 
 echo "Downloading T3 Code $version..."
-mkdir -p "$APP_DIR"
 curl -fL --retry 3 --retry-all-errors --progress-bar "$REPO_URL/releases/download/v$version/$file" -o "$download"
 if [[ $(openssl dgst -sha512 -binary "$download" | base64 -w0) != "$sha512" ]]; then
   echo "The T3 Code download does not match its release checksum." >&2
