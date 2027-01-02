@@ -100,6 +100,23 @@ describe_pci() {
   printf '%s (%s)' "$(pci_id "$1")" "$driver"
 }
 
+# A PCI Bluetooth controller normally reports class 0x0d11. The Bluetooth
+# function on a Mac's Broadcom radio reports 0x0280 just like Wi-Fi. Use
+# hci_bcm4377's PCI IDs so we can tell them apart even without the driver.
+pci_radios() {
+  local device kind
+  if [[ $1 == "bluetooth" ]]; then
+    pci_devices 0x0d11
+  fi
+  while IFS= read -r device; do
+    case $(pci_id "$device") in
+      14e4:5fa0 | 14e4:5f69 | 14e4:5f71 | 14e4:5f72) kind=bluetooth ;;
+      *) kind=wifi ;;
+    esac
+    [[ $kind == "$1" ]] && echo "$device"
+  done < <(pci_devices 0x0280)
+}
+
 laptop() {
   OMARCHY_ACPI_LID_PATH=$proc/acpi/button/lid OMARCHY_INPUT_CLASS_PATH=$sys/class/input \
     OMARCHY_DMI_CHASSIS_TYPE_PATH=$sys/class/dmi/id/chassis_type omarchy-hw-laptop
@@ -155,7 +172,7 @@ check_wifi() {
   # controller", which is what Wi-Fi cards report. Every laptop has Wi-Fi,
   # whatever bus it sits on.
   if (( ${#drivers[@]} == 0 )); then
-    mapfile -t cards < <(pci_devices 0x0280)
+    mapfile -t cards < <(pci_radios wifi)
     if (( ${#cards[@]} )); then
       echo "Wi-Fi card $(describe_pci "${cards[0]}") has no wireless interface"
       return $WIFI_MISSING
@@ -217,7 +234,7 @@ check_wifi() {
 }
 
 # Bluetooth hardware with no controller registered: a USB adapter (interface
-# class e0/01/01) or a PCIe one (class 0x0d11, Apple's).
+# class e0/01/01) or a PCIe one.
 orphaned_bluetooth() {
   local interface parent driver
   local -a cards=()
@@ -232,7 +249,7 @@ orphaned_bluetooth() {
     return
   done
 
-  mapfile -t cards < <(pci_devices 0x0d11)
+  mapfile -t cards < <(pci_radios bluetooth)
   (( ${#cards[@]} == 0 )) || describe_pci "${cards[0]}"
 }
 
