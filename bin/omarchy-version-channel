@@ -8,29 +8,33 @@ case "$#:${1:-}" in
   *) echo "Usage: omarchy-version-channel" >&2; exit 2 ;;
 esac
 
-# Arch Linux ARM's mirrors are the same hosts with an arm- prefix.
-if grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?stable-mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist; then
-  mirror="stable"
-elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?rc-mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist; then
-  mirror="rc"
-elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?mirror\.omarchy\.org/' /etc/pacman.d/mirrorlist; then
-  mirror="edge"
-else
-  mirror="unknown"
+mirrorlist="${OMARCHY_PACMAN_MIRRORLIST:-/etc/pacman.d/mirrorlist}"
+pacman_conf="${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}"
+
+# Match the first active Omarchy Server line in each file (the one pacman uses
+# first). Arch Linux ARM's mirrors use an arm- prefix, and China uses .cn.
+mirror="unknown"
+if [[ -r $mirrorlist ]]; then
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://(arm-)?((stable|rc)-)?mirror\.omarchy\.(org|cn)/ ]]; then
+      mirror="${BASH_REMATCH[3]:-edge}"
+      break
+    fi
+  done <"$mirrorlist"
 fi
 
-if grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.org/stable/' /etc/pacman.conf; then
-  pkgs="stable"
-elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.org/rc/' /etc/pacman.conf; then
-  pkgs="rc"
-elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.org/edge/' /etc/pacman.conf; then
-  pkgs="edge"
-else
-  pkgs="unknown"
+pkgs="unknown"
+if [[ -r $pacman_conf ]]; then
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ ^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/(stable|rc|edge)/ ]]; then
+      pkgs="${BASH_REMATCH[2]}"
+      break
+    fi
+  done <"$pacman_conf"
 fi
 
-if [[ $mirror == $pkgs ]]; then
-  echo $mirror
+if [[ $mirror == "$pkgs" ]]; then
+  echo "$mirror"
 else
   echo "$mirror / $pkgs"
 fi
