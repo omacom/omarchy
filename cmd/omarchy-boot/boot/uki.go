@@ -850,15 +850,15 @@ func (s *Syncer) renderSecureBootEntries(ns, preferred string, restoring bool, p
 		entries = append(entries, fmt.Sprintf("omarchy-previous\t%s\tOmarchy (previous — %s)", confName, nextPrevKver))
 	}
 
-	if err := s.writeEntries(entries); err != nil {
+	if err := s.publishEntries(entries, restoring); err != nil {
 		return err
 	}
 
 	oneshot := ReadEFIVarString(s.EFIVarsDir, "LoaderEntryOneShot")
 	if restoring {
 		journal := filepath.Join(s.Store, "restore/journal")
-		if err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
-			return strings.Contains(v, "omarchy-restore")
+		if _, err := s.reconcileRestoreOneshot(journal, live, oneshot, func(v string) bool {
+			return strings.HasSuffix(v, "-omarchy-restore.conf")
 		}); err != nil {
 			return err
 		}
