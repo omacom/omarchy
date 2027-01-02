@@ -144,6 +144,23 @@ remove_app "My App" bash -c 'echo gone; echo "Note: Restart to finish"'
 [[ $(tail -n 1 "$test_tmp/cards") == *"--body-text Restart to finish" ]] || fail "a removal passes on what is left to do" "$(<"$test_tmp/cards")"
 pass "a removal passes on what is left to do"
 
+# A successful completion prompt must not mask a failed transaction.
+picker="$test_tmp/picker"
+mkdir "$picker"
+printf '#!/bin/bash\necho example\n' >"$picker/pacman"
+printf '#!/bin/bash\n[[ $1 == -Slqa || $1 == -Qqe ]] && echo example || exit 1\n' >"$picker/yay"
+printf '#!/bin/bash\ncat\n' >"$picker/fzf"
+ln -s /usr/bin/false "$picker/sudo"
+ln -s /usr/bin/false "$picker/omarchy-sudo-prompt"
+ln -s /usr/bin/true "$picker/omarchy-show-done"
+chmod +x "$picker"/{pacman,yay,fzf}
+for command in install aur-install remove; do
+  if PATH="$picker:$PATH" "$ROOT/bin/omarchy-pkg-$command"; then
+    fail "pkg $command must return failure after the completion prompt"
+  fi
+done
+pass "package pickers propagate transaction failures"
+
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
 # into the next immediate install.
