@@ -92,6 +92,31 @@ local function rule(name, saved)
   return { output = name, mode = saved.mode, position = saved.position, scale = saved.scale, transform = saved.transform }
 end
 
+-- Port -> the monitor last seen on it, since the config loaded.
+local on_port = {}
+local reloading = false
+
+-- Hyprland keeps a port's rule until a reload. One reload clears every
+-- replaced monitor's rule and starts this file over.
+local function reload_if_replaced(settings, identities)
+  if reloading then return end
+
+  for name, identity in pairs(identities) do
+    local previous = on_port[name]
+    if identity ~= name and previous ~= identity and settings[previous] then
+      reloading = true
+      hl.exec_cmd("omarchy-hyprland-reload-guard paused || omarchy-restart-hyprctl")
+      return
+    end
+
+    -- A missing description can be temporary. Keep the saved owner unless
+    -- the anonymous monitor has a rule of its own under the port name.
+    if identity ~= name or not settings[previous] or settings[name] then
+      on_port[name] = identity
+    end
+  end
+end
+
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
 -- monitor scale: XWayland apps end up a little small on denser screens rather
 -- than oversized on the others. GTK only honors integers, so round it. A saved
@@ -138,6 +163,7 @@ function M.apply(loading, only)
   end
 
   set_gdk_scale(settings, identities)
+  reload_if_replaced(settings, identities)
 end
 
 -- Bring GDK_SCALE up to date after a save, without touching any monitor: the
