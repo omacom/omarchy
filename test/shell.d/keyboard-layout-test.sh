@@ -88,6 +88,8 @@ assertEqual(model.shortLabel('Esperanto', briefs), 'EO', 'a layout without a cou
 assertEqual(model.shortLabel('Spanish (Latin American)', briefs), 'ES', 'a layout spanning countries still gets a code')
 assertEqual(model.shortLabel('Burmese (Zawgyi)', briefs), 'MY', 'a brief carrying a script drops it')
 assertEqual(model.shortLabel('A user-defined custom Layout', { 'A user-defined custom Layout': 'custom' }), 'CUS', 'a brief that is a word is cut to size')
+assertEqual(model.shortLabel('English (Dvorak)', { 'English (Dvorak)': 'en' }), 'DV', 'a Dvorak layout is distinguished from English')
+assertEqual(model.shortLabel('English (Dvorak, intl., with dead keys)', {}), 'DV', 'a Dvorak variant keeps DV without the brief table')
 
 // A brief pairs with the description printed under it, so a block that prints
 // one without the other must not hand its code to the block that follows.
@@ -144,6 +146,7 @@ assertEqual(model.isTypedKeyboard('hl-virtual-keyboard-1'), false, 'the keyboard
 assertEqual(model.isTypedKeyboard('acer-wmi-hotkeys'), false, 'vendor WMI hotkeys are not a keyboard')
 assertEqual(model.isTypedKeyboard('acer-wireless-radio-control'), false, 'vendor radio controls are not a keyboard')
 assertEqual(model.isTypedKeyboard('asus-wmi-hotkeys-1'), false, 'a duplicate vendor hotkey device is not a keyboard')
+assertEqual(model.isTypedKeyboard('yubico-yubikey-otp+fido+ccid'), false, 'a YubiKey is not a keyboard')
 assertEqual(model.isTypedKeyboard('dell-wmi'), true, 'an unrecognized device stays available')
 assertEqual(model.isTypedKeyboard('logitech-k380'), true, 'an external keyboard stays available')
 assertEqual(model.isTypedKeyboard(''), true, 'a keyboard reporting no name is left where it was found')
@@ -160,6 +163,7 @@ assertEqual(model.eventKeyboardName({ parse: () => { throw new Error('unsupporte
 assertEqual(model.eventKeyboardName({}), '', 'an event with nothing in it names no keyboard')
 assertEqual(model.eventKeyboardName(rawEvent('asus-wmi-hotkeys,French')), '', 'vendor hotkeys cannot replace the last typed keyboard')
 assertEqual(model.eventKeyboardName(rawEvent('asus-wireless-radio-control,English (US)')), '', 'radio events are excluded from keyboard selection')
+assertEqual(model.eventKeyboardName(rawEvent('yubico-yubikey-otp+fido+ccid,English (US)')), '', 'YubiKey events are excluded from keyboard selection')
 {
   const widget = require('fs').readFileSync(path.join(root, 'shell/plugins/bar/widgets/KeyboardLayout.qml'), 'utf8')
   assert(!/Component\.onCompleted: \{[\s\S]*?briefsProc\.running = true/.test(widget), 'the xkb layout table is not read at startup')
