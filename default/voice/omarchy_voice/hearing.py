@@ -10,6 +10,7 @@ import re
 import threading
 
 from .client import VoiceEndpoint
+from .language import is_local_stop_phrase
 
 LIBRARY = Path("/usr/lib/omarchy-speech/libomarchy-speech.so")
 MODELS = Path("/usr/share/omarchy-speech")
@@ -39,7 +40,7 @@ def looks_complete(words: str, language: str = "en") -> bool:
   if base == "en":
     return not _UNFINISHED_RE.search(text)
   if base == "es" and _UNFINISHED_ES_RE.search(sentence):
-    return False
+    return is_local_stop_phrase(base, text)
   return bool(sentence) and sentence[-1] in ".!?。！？؟;"
 
 

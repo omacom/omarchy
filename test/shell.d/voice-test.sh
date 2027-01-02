@@ -1309,6 +1309,7 @@ with patch.object(ear, "transcribe", side_effect=("Öffne den", "Mach das Licht 
 for language, complete, phrases in (
   ("es", False, ("Necesito que...", "Necesito que.", "Manda un mensaje a mi hermano diciendo que.", "«Dile que.»",
                  "Quiero abrir el.", "Pon la música para.", "Hola...", "Hola…", "Abre el navegador y", "Abre el navegador y.")),
+  ("es", True, tuple(word.capitalize() + "." for word in voice_phrase("es", "voice.stopPhrases").split("|"))),
   ("es", True, ("Sube el volumen al 50%.", "¿Qué hora es?", "Silencio por favor.", "¡Perfecto!", "¿Vas a EE.UU.?",
                 "No quiero.", "Eso creo.", "Solo una.", "")),
   ("en", False, ("Wait...", "Wait…")),
