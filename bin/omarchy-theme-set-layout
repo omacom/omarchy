@@ -33,6 +33,5 @@ else
   mv "$STATE/own" "$LAYOUTS" || exit 1
   rm -rf "$STATE"
   omarchy-restart-hyprctl
-  omarchy-shell -q omarchy.workspaces refresh
   omarchy-shell -q omarchy.dock refresh
 fi
