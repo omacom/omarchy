@@ -272,6 +272,7 @@ mkdir -p "$tmpdir/no-media"
 
 cat >"$mock_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
 #!/bin/bash
+echo probe >>"$CAMERA_PROBES"
 exit 0
 SH
 chmod +x "$mock_bin/omarchy-hw-aarch64-qualcomm"
@@ -287,7 +288,10 @@ make_i2c_client() {
 
 run_wait_camera() {
   : >"$sleep_log"
-  PATH="$mock_bin:$PATH" OMARCHY_MEDIA_DEVICES_PATH="$tmpdir/no-media" OMARCHY_I2C_DEVICES_PATH="$camera_i2c" OMARCHY_CAMERA_ACCESS_TRIES="$1" "$wait_camera"
+  local probes="$tmpdir/camera-probes"
+  : >"$probes"
+  CAMERA_PROBES="$probes" PATH="$mock_bin:$PATH" OMARCHY_MEDIA_DEVICES_PATH="$tmpdir/no-media" OMARCHY_I2C_DEVICES_PATH="$camera_i2c" OMARCHY_CAMERA_ACCESS_TRIES="$1" "$wait_camera"
+  [[ $(<"$probes") == "probe" ]] || fail "camera startup checks the platform only once"
   sleeps=$(wc -l <"$sleep_log")
 }
 
