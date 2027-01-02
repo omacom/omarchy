@@ -191,6 +191,24 @@ danish_time=$(OMARCHY_LANGUAGE_FILE="$tmp_dir/language" OMARCHY_POWER_SUPPLY_PAT
 grep -Fx $'time\t1 t 30 min' <<<"$danish_time" >/dev/null || fail "battery status durations follow the Omarchy language" "$danish_time"
 pass "battery status reads in the Omarchy language"
 
+# The charger is still online, but the battery supplies 6.96 W of the load.
+drain_env=(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH")
+printf '%s\n' '-6960000' >"$hold_dir/power/BAT0/power_now"
+drain=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tdischarging' <<<"$drain" >/dev/null || fail "negative power overrides charging" "$drain"
+grep -Fx $'live_discharge\t1' <<<"$drain" >/dev/null || fail "panel sees live discharge on AC" "$drain"
+grep -Fx $'rate\t7W' <<<"$drain" >/dev/null || fail "negative power reports its magnitude" "$drain"
+grep -Fx $'time\t4h' <<<"$drain" >/dev/null || fail "discharge counts down to empty" "$drain"
+drain_line=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status")
+[[ $drain_line == *" 7W / 69Wh" ]] || fail "discharge shows a downward arrow" "$drain_line"
+sed -i '/energy:               27.84 Wh/d' "$hold_dir/bin/upower"
+drain=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t' <<<"$drain" >/dev/null || fail "discharge never reuses time to full" "$drain"
+printf '%s\n' '-100000' >"$hold_dir/power/BAT0/power_now"
+noise=$(env "${drain_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tcharging' <<<"$noise" >/dev/null || fail "negative sensor noise preserves charging" "$noise"
+pass "battery status follows live drain when UPower still reports charging"
+
 # A full battery says so, with no time to count and no 0W draw.
 cat >"$hold_dir/bin/upower" <<'STUB'
 #!/bin/bash
