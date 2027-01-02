@@ -219,9 +219,11 @@ pass "unpopping a previously tiled window on a floating workspace tiles it again
 
 # 8. Without a runtime dir nothing was saved either way, so the prior state is
 # unknown and a Floating workspace leaves the window floating, only unpinning
-# and untagging it.
+# and untagging it. The window still carries the pop tag the pop above added,
+# as a real popped window would; with no runtime dir to save under, the tag
+# alone must not tile it.
 run_pop '{"address":"0x777","pinned":false,"floating":false,"monitor":0,"workspace":{"id":1},"size":[1200,800],"at":[10,40]}' "" "floating"
-run_pop '{"address":"0x777","pinned":true,"floating":true,"monitor":0,"workspace":{"id":1},"size":[1300,900],"at":[630,270]}' "" "floating"
+run_pop '{"address":"0x777","pinned":true,"floating":true,"monitor":0,"workspace":{"id":1},"tags":["pop"],"size":[1300,900],"at":[630,270]}' "" "floating"
 grep -Fq 'hl.dsp.window.tag({ window = "address:0x777", tag = "-pop" })' "$test_tmp/dispatch.log" ||
   fail "unpopping without a runtime dir still untags the window" "$(<"$test_tmp/dispatch.log")"
 if grep -Fq 'action = "off"' "$test_tmp/dispatch.log"; then
