@@ -13,6 +13,7 @@ assertEqual(picker.labelForPath('/themes/nord_river.png'), 'Nord River', 'image 
 assertEqual(picker.labelForPath('/themes/forêt-d\'été.png'), 'Forêt D\'été', 'image picker capitalizes only the start of a word')
 assertEqual(picker.labelForPath('/themes/nord-(river).png'), 'Nord (River)', 'image picker capitalizes a word in brackets')
 assertEqual(picker.labelForPath('/themes/omac-os-x.png'), 'Omac OS X', 'image picker writes OS in capitals')
+assertEqual(picker.labelForPath('/themes/omarchy-xp.png'), 'Omarchy XP', 'image picker writes XP in capitals')
 
 const rows = [
   '/themes/a/nord-river.png\t/cache/nord-river.jpg',

@@ -29,6 +29,7 @@ const floodSize = 20000
 
 func (f *fakeBrowser) run() {
 	defer f.out.Close()
+	refuseFrames := false
 	for attached := 0; ; {
 		raw, err := f.in.ReadBytes(0)
 		if err != nil {
@@ -47,9 +48,18 @@ func (f *fakeBrowser) run() {
 		switch m.Method {
 		case "Target.getTargets":
 			result = `{"targetInfos":[{"targetId":"T1","type":"page","title":"Fake","url":"about:blank"}]}`
+		case "Target.createTarget":
+			result = `{"targetId":"T1"}`
 		case "Target.attachToTarget":
 			attached++
 			result = fmt.Sprintf(`{"sessionId":"S%d"}`, attached)
+		case "RefuseFrames":
+			refuseFrames = true
+		case "Page.getFrameTree":
+			if refuseFrames {
+				f.say(`{"id":%d,"error":{"message":"tab unavailable"}}`, *m.ID)
+				continue
+			}
 		case "Page.enable":
 			f.say(`{"method":"Page.javascriptDialogOpening","sessionId":%q,"params":{"type":"confirm","message":"Sure?"}}`, m.SessionID)
 		case "Target.setAutoAttach":
@@ -126,6 +136,26 @@ func TestRelay(t *testing.T) {
 		if got := call(c, "omarchy.session", object{"targetId": "T1"}, "")["sessionId"]; got != "S1" {
 			t.Fatal(got)
 		}
+	}
+	// A new tab is handed out once it has answered: Chromium now and then loses one that is sent on before.
+	if _, err := one.newTab(false); err != nil || !browser.got("S1 Page.getFrameTree") {
+		t.Errorf("a new tab was not waited for: %v", err)
+	}
+	closed := func() bool {
+		browser.Lock()
+		defer browser.Unlock()
+		params := browser.params[" Target.closeTarget"]
+		delete(browser.params, " Target.closeTarget")
+		return fields(params)["targetId"] == "T1"
+	}
+	two.home = filepath.Join(dir, "missing")
+	if _, err := two.newTab(true); err == nil || !closed() {
+		t.Errorf("a tab whose number could not be saved should be closed: %v", err)
+	}
+	two.home = dir
+	call(one, "RefuseFrames", nil, "")
+	if _, err := one.newTab(true); err == nil || !closed() {
+		t.Errorf("a tab that failed its first call should be closed: %v", err)
 	}
 	// A page the browser opens is held until it holds its file choosers and is kept awake, then let go, and keeps that session.
 	call(two, "Open", nil, "")

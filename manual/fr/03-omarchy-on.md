@@ -1,33 +1,33 @@
 # Matériel pris en charge et machines virtuelles
 
-Sur un PC avec un processeur Intel ou AMD, vous installez Omarchy avec l'ISO x86 comme décrit dans [Installer Omarchy](02-getting-started.md). Ce chapitre couvre tout le reste : les machines ARM et les Mac pris en charge par Omarchy, comment l'essayer dans une machine virtuelle, et les projets communautaires qui vont plus loin.
+Sur un PC avec un processeur Intel ou AMD, vous installez Omarchy avec l'ISO x86 comme décrit dans [Installer Omarchy](02-getting-started.md). Ce chapitre couvre tout le reste : les machines ARM et les Macs qu'Omarchy prend en charge, et comment l'essayer dans une machine virtuelle.
 
 ## Machines prises en charge
 
 | Machine | Comment l'installer | Remarques |
 | --- | --- | --- |
-| Mac Apple Silicon (M1, M2, M3, et le MacBook Neo) | Depuis macOS, à côté de macOS | Voir [Omarchy pour Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
-| Mac Intel | ISO x86 | Remplace macOS. Voir [Mac Intel](05-mac-support.md#intel-macs) |
+| Macs Apple Silicon (M1, M2, M3, et le MacBook Neo) | Depuis macOS, à côté de macOS | Voir [Omarchy pour Apple Silicon](05-mac-support.md#omarchy-for-apple-silicon) |
+| Macs Intel | ISO x86 | Remplace macOS. Voir [Macs Intel](05-mac-support.md#intel-macs) |
 | Ordinateurs portables NVIDIA RTX Spark | ISO ARM | Voir [ci-dessous](#nvidia-rtx-spark-laptops) |
 | NVIDIA DGX Spark | ISO ARM | Voir [ci-dessous](#nvidia-dgx-spark) |
 | Ordinateurs portables Snapdragon | ISO Snapdragon | Voir [ci-dessous](#snapdragon-laptops) |
 | Raspberry Pi 4 Model B | ISO ARM | Bluetooth et écrans jusqu'à 1440p |
 
-### Ordinateurs portables NVIDIA RTX Spark
+### NVIDIA RTX Spark laptops
 
-L'ASUS ProArt P14 et le Dell XPS 16 Creator Edition sont entièrement pris en charge. Installez avec l'ISO ARM, comme dans [Installer Omarchy](02-getting-started.md).
+L'ASUS ProArt P14 et le Dell XPS 16 Creator Edition sont entièrement pris en charge. Installez avec l'ISO ARM, comme dans [Installer Omarchy](02-getting-started.md). Nous travaillons aussi à faire certifier bientôt les machines RTX Spark de MSI, Lenovo et HP.
 
-Mettez d'abord à jour le firmware de l'ordinateur portable : avec un firmware de préversion, le GPU NVIDIA ne peut pas démarrer, et c'est le processeur qui dessine le bureau à la place.
+Mettez d'abord à jour le firmware de l'ordinateur portable : avec un firmware de préversion, le GPU NVIDIA ne peut pas démarrer, et le bureau est dessiné par le processeur à la place.
 
 ### NVIDIA DGX Spark
 
-Le DGX Spark fait tourner l'intégralité du bureau Omarchy, donc il peut être votre ordinateur du quotidien aussi bien qu'une machine pour les [modèles locaux](32-ai.md#local-models). Installez avec l'ISO ARM. La mise en veille et l'hibernation sont désactivées sur cette machine, voir [alimentation, veille et hibernation](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
+Le DGX Spark fait tourner le bureau Omarchy complet, donc il peut être votre ordinateur du quotidien aussi bien qu'une machine pour les [modèles locaux](32-ai.md#local-models). Installez avec l'ISO ARM. La mise en veille et l'hibernation sont désactivées sur cette machine, voir [alimentation, veille et hibernation](37-system-sleep.md#nvidia-dgx-spark-and-other-gb10-machines).
 
-### Ordinateurs portables Snapdragon
+### Snapdragon laptops
 
-Installez avec l'ISO Snapdragon. Omarchy installe les firmwares du son, de la batterie et des graphiques pour votre modèle, donc ça fonctionne même sur une machine qui n'a jamais eu Windows.
+Installez avec l'ISO Snapdragon. Omarchy installe le firmware audio, batterie et graphique pour votre modèle, donc ça marche même sur une machine qui n'a jamais eu Windows.
 
-Les choix de référence sont l'**ASUS Zenbook A14** et le **Zenbook A16**, avec le **Lenovo Yoga Slim 7x** juste derrière. Tous les modèles vérifiés :
+Les choix phares sont l'**ASUS Zenbook A14** et le **Zenbook A16**, ainsi que le **Lenovo Yoga Slim 7x**. Tous les modèles vérifiés :
 
 | Génération | Modèles |
 | --- | --- |
@@ -39,7 +39,7 @@ Voir [Are We ARM Yet?](https://arewearmyet.com/) pour en savoir plus.
 
 ### Raspberry Pi 4
 
-Le Raspberry Pi 4 Model B fait tourner Omarchy depuis l'ISO ARM, avec le Bluetooth et des écrans jusqu'à 1440p.
+Le Raspberry Pi 4 Model B fait tourner Omarchy depuis l'ISO ARM, avec Bluetooth et des écrans jusqu'à 1440p.
 
 ## Machines virtuelles
 
@@ -47,23 +47,13 @@ Une machine virtuelle (VM) vous permet d'essayer Omarchy à l'intérieur du syst
 
 | Où | Comment |
 | --- | --- |
-| Mac Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) fait tourner Omarchy dans une machine virtuelle sur n'importe quel Mac Apple Silicon avec macOS 15 ou plus récent, sans rien avoir à partitionner ni à installer à côté de macOS |
+| Mac Apple Silicon | [Try Omarchy](https://github.com/omacom/try-omarchy) fait tourner Omarchy dans une machine virtuelle sur tout Mac Apple Silicon avec macOS 15 ou plus récent, sans rien à partitionner ni à installer à côté de macOS |
 | VirtualBox | [Vous pouvez aussi faire tourner Omarchy là-dedans](https://github.com/omacom/omarchy/discussions/176), mais les performances ne seront probablement pas géniales |
 | VMware Workstation sur Windows 11 | [Omarchy a aussi été installé là-dedans](https://github.com/omacom/omarchy/discussions/572) |
 
+Déjà sur Omarchy ? Omamox fait tourner d'autres machines Omarchy à l'intérieur, ce qui est pratique pour essayer quelque chose ou donner à un agent un ordinateur rien qu'à lui. Installez-le avec `omarchy pkg add omamox`, puis lancez `omarchy vm open`.
+
 Vous pouvez aussi essayer Omarchy sur un vrai PC sans l'installer : appuyez sur `Space` sur l'écran d'accueil de l'installateur, comme décrit dans [Installer Omarchy](02-getting-started.md).
-
-## Projets communautaires
-
-Ils sont réalisés par des membres de la communauté, pas par Omarchy lui-même.
-
-### Steam Deck
-
-Le Steam Deck tourne sous Arch, ce qui signifie que vous pouvez faire tourner Omarchy sur votre Steam Deck. Altynbek Orumbayev a [un script d'installation complet et une explication sur la façon de procéder](https://github.com/aorumbayev/deckarchy). C'est quand même super cool !
-
-### NixOS
-
-Omarchy, c'est en réalité Arch + Hyprland, mais Henry Sipp a [porté l'essentiel de la configuration vers NixOS](https://github.com/henrysipp/omarchy-nix). Donc si vous avez pris la pilule Nix, voilà un bon point de départ. Il restera peut-être à jour avec les derniers changements d'Omarchy, ou peut-être pas, mais c'est quand même plutôt cool !
 
 ## Autre chose !
 

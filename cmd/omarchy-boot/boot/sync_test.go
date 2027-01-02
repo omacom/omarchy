@@ -3134,3 +3134,254 @@ func TestRenderSecureBootDoesNotPruneLiveOnSecondVerifyFailure(t *testing.T) {
 		t.Fatalf("expected live vmlinuz to be verified once, got %d calls", liveVerifyCalls)
 	}
 }
+
+func TestSyncReconcilesRestoreJournal(t *testing.T) {
+	setup := func(t *testing.T, secureBoot bool) (*Syncer, string, string, *string, *string, *bool) {
+		t.Helper()
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		esp := filepath.Join(tmp, "esp")
+		top := filepath.Join(tmp, "top")
+		efivars := filepath.Join(tmp, "efivars")
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(store, "restore"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "loader/entries"), 0o755)
+		os.MkdirAll(filepath.Join(esp, "EFI/systemd"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.4-omarchy"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/6.12-lts"), 0o755)
+		os.MkdirAll(efivars, 0o755)
+
+		mid := filepath.Join(tmp, "machine-id")
+		os.WriteFile(mid, []byte("0123456789abcdef0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.4-omarchy/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/6.12-lts/pkgbase"), []byte("linux-lts\n"), 0o644)
+
+		addImg := func(name, pkgbase, kver string) {
+			dir := filepath.Join(store, "images", name)
+			os.MkdirAll(dir, 0o755)
+			os.WriteFile(filepath.Join(dir, "vmlinuz"), []byte("SIGNED-"+name), 0o644)
+			os.WriteFile(filepath.Join(dir, "initramfs.img"), []byte("initrd-"+name), 0o644)
+			os.WriteFile(filepath.Join(dir, "manifest"), []byte("PKGBASE="+pkgbase+"\nKVER="+kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		}
+		addImg("imgA", "linux-omarchy", "7.4-omarchy")
+		addImg("imgB", "linux-lts", "6.12-lts")
+		os.Symlink("../images/imgA", filepath.Join(store, "current/linux-omarchy"))
+		os.Symlink("../images/imgB", filepath.Join(store, "current/linux-lts"))
+
+		KVSet(filepath.Join(store, "state"), "preferred", "linux-omarchy")
+		if secureBoot {
+			KVSet(filepath.Join(store, "state"), "secure_boot", "enabled")
+		} else {
+			KVSet(filepath.Join(store, "state"), "signing", "off")
+		}
+
+		journal := filepath.Join(store, "restore/journal")
+		signedLoader := filepath.Join(tmp, "systemd-bootx64.efi.signed")
+		os.WriteFile(signedLoader, []byte("SIGNED-LOADER"), 0o644)
+
+		var lastOneshot, sameAtRearm string
+		failBootctl := false
+
+		s := &Syncer{
+			Store:              store,
+			ESP:                esp,
+			Boot:               esp,
+			Top:                top,
+			MachineIDFile:      mid,
+			EFIVarsDir:         efivars,
+			CAPEM:              filepath.Join("..", "..", "..", "default", "boot", "omarchy-secure-boot-ca.pem"),
+			CASHA256:           DefaultCASHA256,
+			SignedLoader:       signedLoader,
+			LoaderName:         "systemd-bootx64.efi",
+			FallbackName:       "BOOTX64.EFI",
+			EFIArch:            "x64",
+			SecureBootSwitches: SecureBootSwitches("x64"),
+			TestMode:           true,
+			Stdout:             io.Discard,
+			Stderr:             io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "ukify":
+						for _, a := range args {
+							if out, ok := strings.CutPrefix(a, "--output="); ok {
+								os.WriteFile(out, []byte("uki\n"), 0o644)
+							}
+						}
+					case "bootctl":
+						if len(args) >= 2 && args[0] == "set-oneshot" {
+							lastOneshot = args[1]
+							sameAtRearm, _ = KVGet(journal, "SAME_IMAGE")
+							if failBootctl {
+								return CmdResult{ExitCode: 1, Err: io.EOF}
+							}
+						}
+					case "df":
+						return CmdResult{Stdout: "Avail\n536870912\n"}
+					case "pacman":
+						return CmdResult{Stdout: "owned\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+		return s, journal, efivars, &lastOneshot, &sameAtRearm, &failBootctl
+	}
+
+	t.Run("UKI mode reconciles SAME_IMAGE and PREVIOUS_IMAGE in both directions", func(t *testing.T) {
+		s, journal, efivars, lastOneshot, sameAtRearm, failBootctl := setup(t, false)
+		os.WriteFile(journal, []byte("TX=1\nSTATE=pending\nSOURCE=5\nIMAGE=imgA\nPREVIOUS_IMAGE=imgA\nSAME_IMAGE=1\nONESHOT=omarchy-01234567-imgA.efi@omarchy-restored\n"), 0o644)
+		writeEFIVar(t, efivars, "LoaderEntryOneShot", "omarchy-01234567-imgA.efi@omarchy-restore")
+
+		// Switch preferred live kernel to imgB (different from pending IMAGE=imgA).
+		KVSet(filepath.Join(s.Store, "state"), "preferred", "linux-lts")
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync (same->diff) failed: %v", err)
+		}
+		if *sameAtRearm != "" {
+			t.Fatalf("SAME_IMAGE must be cleared before bootctl set-oneshot, saw %q", *sameAtRearm)
+		}
+		if *lastOneshot != "omarchy-01234567-imgB.efi@omarchy-restore" {
+			t.Fatalf("bootctl set-oneshot = %q, want imgB restore entry", *lastOneshot)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "" {
+			t.Fatalf("SAME_IMAGE = %q after live changed, want empty", got)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgB" {
+			t.Fatalf("PREVIOUS_IMAGE = %q after live changed, want imgB", got)
+		}
+		if got, _ := KVGet(journal, "ONESHOT"); got != "omarchy-01234567-imgA.efi@omarchy-restored" && got != "omarchy-01234567-imgA.efi" {
+			t.Fatalf("ONESHOT = %q, want imgA restored entry", got)
+		}
+
+		// Switch preferred back to imgA while bootctl set-oneshot fails:
+		// SAME_IMAGE must stay cleared because LoaderEntryOneShot still points at imgB.
+		writeEFIVar(t, efivars, "LoaderEntryOneShot", "omarchy-01234567-imgB.efi@omarchy-restore")
+		KVSet(filepath.Join(s.Store, "state"), "preferred", "linux-omarchy")
+		*failBootctl = true
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync (diff->same with bootctl error) failed: %v", err)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "" {
+			t.Fatalf("SAME_IMAGE = %q after failed re-arm, must stay empty", got)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgA" {
+			t.Fatalf("PREVIOUS_IMAGE = %q after switching back, want imgA", got)
+		}
+
+		// Retry with bootctl succeeding: SAME_IMAGE becomes 1 only after re-arm succeeds.
+		*failBootctl = false
+		*lastOneshot = ""
+		*sameAtRearm = "unset"
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync (diff->same) failed: %v", err)
+		}
+		if *sameAtRearm != "" {
+			t.Fatalf("SAME_IMAGE must not be set to 1 before bootctl set-oneshot, saw %q", *sameAtRearm)
+		}
+		if *lastOneshot != "omarchy-01234567-imgA.efi@omarchy-restore" {
+			t.Fatalf("bootctl set-oneshot = %q, want imgA restore entry", *lastOneshot)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "1" {
+			t.Fatalf("SAME_IMAGE = %q after switching back to imgA, want 1", got)
+		}
+		if got, _ := KVGet(journal, "ONESHOT"); got != "omarchy-01234567-imgA.efi@omarchy-restored" {
+			t.Fatalf("ONESHOT = %q after switching back to imgA, want imgA@omarchy-restored", got)
+		}
+
+		// STATE=swapped must never overwrite PREVIOUS_IMAGE or SAME_IMAGE.
+		os.WriteFile(journal, []byte("TX=1\nSTATE=swapped\nSOURCE=5\nIMAGE=imgA\nPREVIOUS_IMAGE=imgB\n"), 0o644)
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync (swapped) failed: %v", err)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgB" {
+			t.Fatalf("STATE=swapped overwrote PREVIOUS_IMAGE to %q, want imgB", got)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "" {
+			t.Fatalf("STATE=swapped changed SAME_IMAGE to %q, want empty", got)
+		}
+	})
+
+	t.Run("Secure Boot Type 1 mode reconciles SAME_IMAGE and PREVIOUS_IMAGE in both directions", func(t *testing.T) {
+		s, journal, efivars, lastOneshot, sameAtRearm, _ := setup(t, true)
+		os.WriteFile(journal, []byte("TX=1\nSTATE=pending\nSOURCE=5\nIMAGE=imgA\nPREVIOUS_IMAGE=imgA\nSAME_IMAGE=1\nONESHOT=omarchy-01234567-imgA-omarchy-restored.conf\n"), 0o644)
+		writeEFIVar(t, efivars, "LoaderEntryOneShot", "omarchy-01234567-imgA-omarchy-restore.conf")
+
+		// Switch preferred live kernel to imgB.
+		KVSet(filepath.Join(s.Store, "state"), "preferred", "linux-lts")
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync SB (same->diff) failed: %v", err)
+		}
+		if *sameAtRearm != "" {
+			t.Fatalf("SB SAME_IMAGE must be cleared before bootctl set-oneshot, saw %q", *sameAtRearm)
+		}
+		if *lastOneshot != "omarchy-01234567-imgB-omarchy-restore.conf" {
+			t.Fatalf("SB bootctl set-oneshot = %q, want imgB Type 1 restore entry", *lastOneshot)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "" {
+			t.Fatalf("SB SAME_IMAGE = %q after live changed, want empty", got)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgB" {
+			t.Fatalf("SB PREVIOUS_IMAGE = %q after live changed, want imgB", got)
+		}
+		if got, _ := KVGet(journal, "ONESHOT"); got != "omarchy-01234567-imgA-omarchy-restored.conf" {
+			t.Fatalf("SB ONESHOT = %q, want imgA Type 1 restored entry", got)
+		}
+
+		// Switch preferred back to imgA.
+		writeEFIVar(t, efivars, "LoaderEntryOneShot", "omarchy-01234567-imgB-omarchy-restore.conf")
+		KVSet(filepath.Join(s.Store, "state"), "preferred", "linux-omarchy")
+		*lastOneshot = ""
+		*sameAtRearm = "unset"
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync SB (diff->same) failed: %v", err)
+		}
+		if *sameAtRearm != "" {
+			t.Fatalf("SB SAME_IMAGE must not be set to 1 before bootctl set-oneshot, saw %q", *sameAtRearm)
+		}
+		if *lastOneshot != "omarchy-01234567-imgA-omarchy-restore.conf" {
+			t.Fatalf("SB bootctl set-oneshot = %q, want imgA Type 1 restore entry", *lastOneshot)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "1" {
+			t.Fatalf("SB SAME_IMAGE = %q after switching back, want 1", got)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgA" {
+			t.Fatalf("SB PREVIOUS_IMAGE = %q after switching back, want imgA", got)
+		}
+	})
+
+	t.Run("diff to same with missing LoaderEntryOneShot keeps SAME_IMAGE cleared", func(t *testing.T) {
+		s, journal, _, _, _, _ := setup(t, false)
+		os.WriteFile(journal, []byte("TX=1\nSTATE=pending\nSOURCE=5\nIMAGE=imgA\nPREVIOUS_IMAGE=imgB\n"), 0o644)
+		// EFIVarsDir has no LoaderEntryOneShot (e.g. unmounted efivarfs or chroot).
+		KVSet(filepath.Join(s.Store, "state"), "preferred", "linux-omarchy")
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync failed: %v", err)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "" {
+			t.Fatalf("SAME_IMAGE = %q with unreadable LoaderEntryOneShot, must stay empty", got)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgA" {
+			t.Fatalf("PREVIOUS_IMAGE = %q, want imgA", got)
+		}
+	})
+
+	t.Run("diff to same with matching LoaderEntryOneShot already armed sets SAME_IMAGE=1", func(t *testing.T) {
+		s, journal, efivars, lastOneshot, _, _ := setup(t, false)
+		os.WriteFile(journal, []byte("TX=1\nSTATE=pending\nSOURCE=5\nIMAGE=imgA\nPREVIOUS_IMAGE=imgB\n"), 0o644)
+		writeEFIVar(t, efivars, "LoaderEntryOneShot", "omarchy-01234567-imgA.efi@omarchy-restore")
+		KVSet(filepath.Join(s.Store, "state"), "preferred", "linux-omarchy")
+		if err := s.CmdSync(); err != nil {
+			t.Fatalf("CmdSync failed: %v", err)
+		}
+		if *lastOneshot != "" {
+			t.Fatalf("unexpected bootctl set-oneshot %q when already armed", *lastOneshot)
+		}
+		if got, _ := KVGet(journal, "SAME_IMAGE"); got != "1" {
+			t.Fatalf("SAME_IMAGE = %q when matching oneshot already armed, want 1", got)
+		}
+		if got, _ := KVGet(journal, "PREVIOUS_IMAGE"); got != "imgA" {
+			t.Fatalf("PREVIOUS_IMAGE = %q, want imgA", got)
+		}
+	})
+}
