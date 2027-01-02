@@ -31,9 +31,21 @@ list() {
   ((found)) || echo "No programs muted. Crashes all notify."
 }
 
-# A program may be named -h, and the router answers that with its own help
-# before this ever runs. `omarchy crash mute -- -h` is the way through.
-[[ ${1:-} == "--" ]] && shift
+# A leading -- lets a program name look like an option.
+case ${1:-} in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+  --)
+    shift
+    ;;
+  -*)
+    echo "Not a program name: $1" >&2
+    usage
+    exit 1
+    ;;
+esac
 
 if (($# == 0)); then
   list
