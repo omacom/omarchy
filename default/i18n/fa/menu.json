@@ -1751,5 +1751,11 @@
   },
   "appearance.voice-effect.omi": {
     "label": "Omi"
+  },
+  "setup.users": {
+    "label": "کاربران"
+  },
+  "setup.users.add": {
+    "label": "افزودن"
   }
 }

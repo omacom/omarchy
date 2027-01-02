@@ -251,10 +251,7 @@ Arch's systemd package hook reloads units when the vendor drop-in is installed o
 
 Single source of truth for `OMARCHY_PATH` and dev-link-aware `PATH`. It:
 
-- Sources `/etc/omarchy.conf` (written by `omarchy-dev-link`, reset to the
-  package path by `omarchy-dev-unlink`) if present; otherwise forces
-  `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive
-  an `omarchy-dev-unlink`.
+- Sources `/etc/omarchy.conf` (written by `omarchy-dev-link`, reset to the package path by `omarchy-dev-unlink`) if present; otherwise forces `OMARCHY_PATH=/usr/share/omarchy` so a stale inherited value can't survive an `omarchy-dev-unlink`. Also falls back to `/usr/share/omarchy` when the configured checkout is missing or not reachable by the current user (for example, another person signing in on a machine dev-linked to a `0700` home directory).
 - Prepends `$OMARCHY_PATH/bin` to `PATH` **only when** `OMARCHY_PATH` is
   not `/usr/share/omarchy`. On a production install the binaries are
   already on `PATH` as `/usr/bin/omarchy-*` via the `omarchy` package.
@@ -367,9 +364,9 @@ and/or a working user systemd instance:
   `install/user/first-run/gtk-window-buttons.sh` — GNOME/GTK settings that
   need the dconf daemon.
 - `install/user/first-run/audio-tuning.sh` — apply speaker tuning.
-- `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the tour with Omi, the keybindings and the themes. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
-- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click.
-- `install/user/first-run/wifi.sh` — Wi-Fi toast, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
+- `install/user/first-run/welcome.sh` — notifications that greet the user on first login: the themes, the keybindings and the tour with Omi (where Omi can run), from the top. The caller runs `omarchy-notification-wait` once before this and the Wi-Fi step, so they all land on a live notification server.
+- `install/user/first-run/disk-recovery-key.sh` — sticky reminder to save the disk recovery key when TPM2 disk unlock staged `~/.local/state/omarchy/disk-recovery-key`, opening the recovery-key overlay on click. `wifi.sh` runs it last, so it stays on top.
+- `install/user/first-run/wifi.sh` — Wi-Fi toast while offline, then (waiting detached on `nm-online` for the first connection, however long that takes) the default-agent and fingerprint invitations (`setup-agent.hook`, `setup-fingerprint.hook`). Offline, the stack from the top is recovery key, Wi-Fi, then the welcome toasts; once online, the Wi-Fi toast is dismissed and it is recovery key, fingerprint, agent, then the welcome toasts. Each invitation is sent only once. A pending first update shows as the bar's update icon instead (see `docs/update-process.md`).
 
 The entire sequence has one idempotency marker: `~/.local/state/omarchy/done/first-run-user`, managed by `omarchy-done`. Completed users exit before the normal first-run steps, except that `install/user/first-run/disk-recovery-key.sh` still re-posts its reminder on subsequent logins while `~/.local/state/omarchy/disk-recovery-key` remains unsaved. On failure the marker is not written and the sequence retries next login.
 

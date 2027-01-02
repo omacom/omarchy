@@ -1751,5 +1751,11 @@
   },
   "appearance.voice-effect.omi": {
     "label": "Omi"
+  },
+  "setup.users": {
+    "label": "ユーザー"
+  },
+  "setup.users.add": {
+    "label": "追加"
   }
 }

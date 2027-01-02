@@ -6,7 +6,7 @@
 THEME_NAME_PATH="$HOME/.local/state/omarchy/current/theme.name"
 
 if [[ -f $THEME_NAME_PATH ]]; then
-  sed -E 's/(^|-)(os\b|[a-z])/\1\U\2/g; s/-/ /g' "$THEME_NAME_PATH"
+  sed -E 's/(^|-)((os|xp)\b|[a-z])/\1\U\2/g; s/-/ /g' "$THEME_NAME_PATH"
 else
   echo "Unknown"
 fi

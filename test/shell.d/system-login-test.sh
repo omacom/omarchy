@@ -49,6 +49,14 @@ pass "autologin starts the Omarchy session"
   fail "greetd leaves the console in the boot splash's graphics mode" "$(cat "$config")"
 pass "greetd leaves the console in the boot splash's graphics mode"
 
+mkdir -p "$tree/etc/omarchy"
+touch "$tree/etc/omarchy/people"
+login alice
+[[ $(sed -n '/^\[terminal\]/,/^\[/ s/^switch = //p' "$config") == "false" ]] ||
+  fail "with several people, a desktop that ends unseen doesn't bring its console up" "$(cat "$config")"
+pass "with several people, a desktop that ends unseen doesn't bring its console up"
+rm "$tree/etc/omarchy/people"
+
 # The sessions run under Omarchy's PAM service once omarchy-settings has
 # installed it, and under greetd's own until then.
 session_service() {
