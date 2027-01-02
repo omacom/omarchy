@@ -28,6 +28,8 @@ PanelWindow {
   readonly property bool vertical: dock ? dock.vertical : false
   property string surfaceEdge: position
   readonly property bool surfaceVertical: surfaceEdge === "left" || surfaceEdge === "right"
+  // The bar keeps its middle for a dock inside it, so that dock stays centered.
+  readonly property string align: dock && !inBar ? dock.align : "center"
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
@@ -177,6 +179,22 @@ PanelWindow {
     else window.surfaceEdge = Qt.binding(function() { return window.position })
   }
 
+  // An alignment asked for here, by the Alignment menu, moves the dock
+  // along its edge, so it is held open to be seen arriving as a move is.
+  property bool alignRequested: false
+
+  function alignTo(align) {
+    window.alignRequested = true
+    window.holdOpenBriefly()
+    Util.execDetached("omarchy-dock align " + align)
+  }
+
+  onAlignChanged: {
+    if (!window.alignRequested) return
+    window.alignRequested = false
+    window.holdOpenBriefly()
+  }
+
   Timer {
     id: holdTimer
     interval: 1000
@@ -250,7 +268,7 @@ PanelWindow {
   // which comes after the apps button.
   function slotIndexAt(point) {
     var along = window.vertical ? point.y : point.x
-    var first = window.slotSize
+    var first = window.slotSize + DockModel.insertShift(window.align, window.slotSize, true) + window.slotSize / 2
     var count = window.dock ? window.dock.itemModel.count : 0
     return Math.max(0, Math.min(count, Math.round((along - first) / window.slotSize)))
   }
@@ -573,10 +591,10 @@ PanelWindow {
 
     x: window.position === "left" ? -tuck
       : window.position === "right" ? window.width - width + tuck
-      : Math.round((window.width - width) / 2)
+      : DockModel.alignOffset(window.align, window.width, width, window.gap)
     y: window.position === "top" ? -tuck
       : window.position === "bottom" ? window.height - height + tuck
-      : Math.round((window.height - height) / 2)
+      : DockModel.alignOffset(window.align, window.height, height, window.gap)
 
     HoverHandler {
       id: bodyHover
@@ -629,7 +647,7 @@ PanelWindow {
   component AppsSlot: Slot {
     id: appsSlot
 
-    property real displayedShift: window.insertIndex >= 0 ? -window.slotSize / 2 : 0
+    property real displayedShift: window.insertIndex >= 0 ? DockModel.insertShift(window.align, window.slotSize, true) : 0
     property point pressPoint
     property bool dragged: false
 
@@ -768,7 +786,7 @@ PanelWindow {
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
-    readonly property real shift: window.insertIndex >= 0 ? (index >= window.insertIndex ? 1 : -1) * window.slotSize / 2
+    readonly property real shift: window.insertIndex >= 0 ? DockModel.insertShift(window.align, window.slotSize, index < window.insertIndex)
       : !window.dragging ? 0
       : lifted ? window.dragOffset
       : (window.dragIndex < index && index <= window.dropIndex) ? -window.slotSize
@@ -968,6 +986,17 @@ PanelWindow {
       }
 
       PopupMenuRow {
+        id: alignRow
+        visible: window.settingsMenu && !window.inBar
+        text: Commons.I18n.t("dock.align")
+        submenu: true
+        submenuBefore: window.submenuBefore
+        highlighted: window.openSubmenu === "align"
+        onHoveredChanged: if (hovered) window.openSubmenu = "align"
+        onTriggered: window.openSubmenu = "align"
+      }
+
+      PopupMenuRow {
         id: layoutRow
         visible: window.settingsMenu
         text: Commons.I18n.t("dock.layout")
@@ -1044,6 +1073,7 @@ PanelWindow {
       return width
     }
     readonly property Item row: window.openSubmenu === "position" ? positionRow
+      : window.openSubmenu === "align" ? alignRow
       : window.openSubmenu === "layout" ? layoutRow
       : window.openSubmenu === "visibility" ? visibilityRow
       : window.openSubmenu === "background" ? backgroundRow
@@ -1081,6 +1111,22 @@ PanelWindow {
           checked: window.position === modelData[0]
           onTriggered: {
             if (modelData[0] !== window.position) window.moveTo(modelData[0])
+            window.closeMenu()
+          }
+        }
+      }
+
+      Repeater {
+        model: [["start", window.vertical ? Commons.I18n.t("dock.positionTop") : Commons.I18n.t("dock.positionLeft")], ["center", Commons.I18n.t("dock.alignCenter")], ["end", window.vertical ? Commons.I18n.t("dock.positionBottom") : Commons.I18n.t("dock.positionRight")]]
+
+        delegate: PopupMenuRow {
+          required property var modelData
+
+          visible: window.openSubmenu === "align"
+          text: modelData[1]
+          checked: window.align === modelData[0]
+          onTriggered: {
+            if (modelData[0] !== window.align) window.alignTo(modelData[0])
             window.closeMenu()
           }
         }
