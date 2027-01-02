@@ -121,8 +121,13 @@ cat >"$SUDO_TEST_ROOT/bin/test-step" <<'STUB'
 set -euo pipefail
 step=${0##*/}
 if [[ $step == "pacman" && ${1:-} == "-Q" ]]; then
-  [[ -n ${2:-} && " ${SUDO_TEST_PACKAGES:-} " == *" $2 "* ]]
-  exit $?
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  (( $# > 0 )) || exit 1
+  for pkg in "$@"; do
+    [[ " ${SUDO_TEST_PACKAGES:-} " == *" $pkg "* ]] || exit 1
+  done
+  exit 0
 fi
 printf 'step:%s %s\n' "$step" "$*" >>"$SUDO_TEST_LOG"
 if [[ $step == "systemd-run" ]]; then

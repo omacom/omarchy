@@ -152,9 +152,13 @@ mkdir -p "$add_bin"
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash
 if [[ $1 == "-Q" ]]; then
-  pkg="${!#}"
-  grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null
-  exit $?
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  (( $# > 0 )) || exit 0
+  for pkg in "$@"; do
+    grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null || exit 1
+  done
+  exit 0
 fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"
@@ -299,13 +303,113 @@ test_curated_package_routes() (
 
 test_curated_package_routes
 
+# omarchy-pkg-present, omarchy-pkg-missing, and omarchy-pkg-add batch pacman -Q
+# queries instead of spawning pacman once per package.
+batch_bin="$test_tmp/batch-bin"
+mkdir -p "$batch_bin"
+cat >"$batch_bin/pacman" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_TMP/batch-pacman-calls"
+if [[ $1 == "-Q" ]]; then
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  (( $# > 0 )) || exit 0
+  for pkg in "$@"; do
+    grep -qxF "$pkg" "$TEST_TMP/batch-installed" 2>/dev/null || exit 1
+  done
+  exit 0
+fi
+if [[ $1 == "-S" ]]; then
+  for arg in "$@"; do
+    [[ $arg == -* ]] && continue
+    echo "$arg" >>"$TEST_TMP/batch-installed"
+  done
+  exit 0
+fi
+exit 2
+EOF
+cat >"$batch_bin/sudo" <<'EOF'
+#!/bin/bash
+exec "$@"
+EOF
+chmod +x "$batch_bin/pacman" "$batch_bin/sudo"
+
+printf 'alpha\nbeta\ngamma\nvirtual-provide\n' >"$test_tmp/batch-installed"
+
+# Empty-arg edge cases must not call pacman.
+: >"$test_tmp/batch-pacman-calls"
+PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-present" ||
+  fail "pkg-present with no args exits 0"
+if PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-missing"; then
+  fail "pkg-missing with no args exits 1"
+fi
+[[ ! -s $test_tmp/batch-pacman-calls ]] ||
+  fail "empty-arg pkg-present/pkg-missing must not invoke pacman" "$(<"$test_tmp/batch-pacman-calls")"
+
+# Multi-package pkg-present batches into 1 pacman -Q call (including virtual provides).
+: >"$test_tmp/batch-pacman-calls"
+PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-present" alpha beta virtual-provide ||
+  fail "pkg-present succeeds when all packages are installed"
+[[ $(<"$test_tmp/batch-pacman-calls") == "-Q -- alpha beta virtual-provide" ]] ||
+  fail "pkg-present batches all packages into one pacman -Q call" "$(<"$test_tmp/batch-pacman-calls")"
+
+: >"$test_tmp/batch-pacman-calls"
+if PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-present" alpha missing-pkg gamma; then
+  fail "pkg-present fails when any package is missing"
+fi
+[[ $(<"$test_tmp/batch-pacman-calls") == "-Q -- alpha missing-pkg gamma" ]] ||
+  fail "pkg-present checks missing packages in one pacman -Q call" "$(<"$test_tmp/batch-pacman-calls")"
+
+# Multi-package pkg-missing batches into 1 pacman -Q call with silent output.
+: >"$test_tmp/batch-pacman-calls"
+missing_out=$(PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-missing" alpha beta gamma) && fail "pkg-missing exits 1 when all packages are installed"
+[[ -z $missing_out && $(<"$test_tmp/batch-pacman-calls") == "-Q -- alpha beta gamma" ]] ||
+  fail "pkg-missing batches all-present check into one pacman -Q call" "$(<"$test_tmp/batch-pacman-calls")"
+
+: >"$test_tmp/batch-pacman-calls"
+missing_out=$(PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-missing" alpha missing-pkg gamma) ||
+  fail "pkg-missing exits 0 when any package is missing"
+[[ -z $missing_out && $(<"$test_tmp/batch-pacman-calls") == "-Q -- alpha missing-pkg gamma" ]] ||
+  fail "pkg-missing checks missing packages in one pacman -Q call" "$(<"$test_tmp/batch-pacman-calls")"
+
+# omarchy-pkg-add uses 1 pacman -Q when all args are installed, avoids double-querying
+# a single missing arg, preserves exact missing order, and batches post-install verification.
+: >"$test_tmp/batch-pacman-calls"
+PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" alpha beta gamma
+[[ $(<"$test_tmp/batch-pacman-calls") == "-Q -- alpha beta gamma" ]] ||
+  fail "pkg-add makes one pacman -Q call when all packages are installed" "$(<"$test_tmp/batch-pacman-calls")"
+
+: >"$test_tmp/batch-pacman-calls"
+PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" solo-pkg
+[[ $(<"$test_tmp/batch-pacman-calls") == $'-Q -- solo-pkg\n-S --noconfirm --needed -- solo-pkg\n-Q -- solo-pkg' ]] ||
+  fail "pkg-add avoids redundant pacman -Q for a single missing package" "$(<"$test_tmp/batch-pacman-calls")"
+
+: >"$test_tmp/batch-pacman-calls"
+PATH="$batch_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" alpha missing-first beta missing-second
+grep -Fxq -- '-S --noconfirm --needed -- missing-first missing-second' "$test_tmp/batch-pacman-calls" ||
+  fail "pkg-add installs only missing packages in exact input order" "$(<"$test_tmp/batch-pacman-calls")"
+[[ $(tail -n 1 "$test_tmp/batch-pacman-calls") == "-Q -- missing-first missing-second" ]] ||
+  fail "pkg-add batches post-install verification into one pacman -Q call" "$(<"$test_tmp/batch-pacman-calls")"
+pass "pkg-present, pkg-missing, and pkg-add batch pacman -Q queries"
+
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash
 if [[ $1 == "-Q" ]]; then
-  pkg="${!#}"
-  grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null
-  exit $?
+  shift
+  [[ ${1:-} == "--" ]] && shift
+  (( $# > 0 )) || exit 0
+  for pkg in "$@"; do
+    grep -qxF "$pkg" "$TEST_TMP/installed" 2>/dev/null || exit 1
+  done
+  exit 0
 fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"

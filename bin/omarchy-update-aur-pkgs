@@ -26,78 +26,159 @@ done
 # whichever go is on PATH uses its own root.
 unset GOROOT GOBIN
 
-is_repo_origin() {
-  local validated=$1 packager=$2
-
-  # Locally built AUR packages install via pacman -U with no repo validation.
-  # Synced repository packages record Signature, SHA-256 Sum, or MD5 Sum.
-  if [[ $validated != "None" ]]; then
-    return 0
-  fi
-
-  # Also exclude distro-built packages installed locally without a signature.
-  case "${packager,,}" in
-    "omarchy "*|"omarchy<"*|*@omarchy.org\>|"arch linux"*|*@archlinux.org\>|*@archlinuxarm.org\>)
-      return 0
-      ;;
-  esac
-
-  return 1
-}
-
-err_file=$(mktemp)
-trap 'rm -f "$err_file"' EXIT
-
-pacman_rc=0
-foreign_info=$(COLUMNS=0 LC_ALL=C pacman -Qmi 2>"$err_file") || pacman_rc=$?
-[[ ! -s $err_file ]] || cat "$err_file" >&2
-if (( pacman_rc != 0 )); then
-  if (( pacman_rc == 1 )) && [[ -z $foreign_info ]] && ! grep -qv '^warning:' "$err_file"; then
-    if [[ $mode == "pending" ]]; then
-      exit 1
-    else
-      exit 0
-    fi
-  fi
-  exit "$pacman_rc"
-fi
-
-pkg_name=""
-pkg_packager=""
-pkg_reason=""
-pkg_validated=""
 eligible_explicit=()
 skipped_repo=()
 
-record_foreign_pkg() {
-  [[ -n $pkg_name ]] || return 0
-  if is_repo_origin "$pkg_validated" "$pkg_packager"; then
-    skipped_repo+=("$pkg_name")
-  elif [[ $pkg_reason == "Explicitly installed" ]]; then
-    eligible_explicit+=("$pkg_name")
+cache_loaded=0
+if [[ -n ${OMARCHY_AUR_FOREIGN_CACHE:-} && -s $OMARCHY_AUR_FOREIGN_CACHE && -r $OMARCHY_AUR_FOREIGN_CACHE ]]; then
+  cached_skipped=()
+  cached_eligible=()
+  cache_complete=0
+  while IFS=$'\t' read -r kind pkg; do
+    if (( cache_complete == 1 )); then
+      cache_complete=0
+      break
+    elif [[ $kind == "#complete" && -z ${pkg:-} ]]; then
+      cache_complete=1
+    elif [[ $kind == "S" && -n ${pkg:-} ]]; then
+      cached_skipped+=("$pkg")
+    elif [[ $kind == "E" && -n ${pkg:-} ]]; then
+      cached_eligible+=("$pkg")
+    else
+      cache_complete=0
+      break
+    fi
+  done <"$OMARCHY_AUR_FOREIGN_CACHE"
+  if (( cache_complete == 1 )); then
+    if (( ${#cached_skipped[@]} > 0 )); then
+      skipped_repo=("${cached_skipped[@]}")
+    fi
+    if (( ${#cached_eligible[@]} > 0 )); then
+      eligible_explicit=("${cached_eligible[@]}")
+    fi
+    cache_loaded=1
   fi
-  pkg_name=""
-  pkg_packager=""
-  pkg_reason=""
-  pkg_validated=""
-}
+fi
 
-while IFS= read -r line; do
-  if [[ -z $line ]]; then
-    record_foreign_pkg
-  elif [[ $line =~ ^(Name|Packager|Install\ Reason|Validated\ By)[[:space:]]+:[[:space:]]*(.*)$ ]]; then
-    case "${BASH_REMATCH[1]}" in
-      Name)
-        record_foreign_pkg
-        pkg_name=${BASH_REMATCH[2]}
+if (( cache_loaded == 0 )); then
+  exec {err_fd}> >(
+    LC_ALL=C awk '
+      { print; if ($0 !~ /^warning:/) bad = 1 }
+      END { exit bad }
+    ' >&2
+  )
+  err_pid=$!
+
+  parsed=$(
+    set +e
+    COLUMNS=0 LC_ALL=C pacman -Qmi 2>&"$err_fd" | LC_ALL=C awk '
+      # Locally built AUR packages install via pacman -U with no repo validation.
+      # Synced repository packages record Signature, SHA-256 Sum, or MD5 Sum.
+      # Also exclude distro-built packages installed locally without a signature.
+      function is_repo_origin(validated, packager, p) {
+        if (validated != "None") {
+          return 1
+        }
+        p = tolower(packager)
+        if (p ~ /^omarchy[ <]/ || p ~ /@omarchy\.org>$/ || p ~ /^arch linux/ || p ~ /@archlinux\.org>$/ || p ~ /@archlinuxarm\.org>$/) {
+          return 1
+        }
+        return 0
+      }
+      function record() {
+        if (name == "") {
+          return
+        }
+        if (is_repo_origin(validated, packager)) {
+          print "S\t" name
+        } else if (reason == "Explicitly installed") {
+          print "E\t" name
+        }
+        name = ""
+        packager = ""
+        reason = ""
+        validated = ""
+      }
+      /^$/ {
+        record()
+        next
+      }
+      /^(Name|Packager|Install Reason|Validated By)[[:space:]]+:[[:space:]]*/ {
+        colon = index($0, ":")
+        key = substr($0, 1, colon - 1)
+        sub(/[[:space:]]+$/, "", key)
+        val = substr($0, colon + 1)
+        sub(/^[[:space:]]*/, "", val)
+        if (key == "Name") {
+          record()
+          name = val
+        } else if (key == "Packager") {
+          packager = val
+        } else if (key == "Install Reason") {
+          reason = val
+        } else if (key == "Validated By") {
+          validated = val
+        }
+      }
+      END {
+        record()
+        if (NR > 0) {
+          print "H"
+        }
+      }
+    '
+    ps=("${PIPESTATUS[@]}")
+    printf 'R\t%d\t%d\n' "${ps[0]}" "${ps[1]}"
+  )
+
+  exec {err_fd}>&-
+  err_has_non_warning=0
+  wait "$err_pid" || err_has_non_warning=1
+
+  has_stdout=0
+  pacman_rc=1
+  awk_rc=1
+  cache_lines=()
+  while IFS=$'\t' read -r kind a b; do
+    case "$kind" in
+      S)
+        skipped_repo+=("$a")
+        cache_lines+=("S	$a")
         ;;
-      Packager) pkg_packager=${BASH_REMATCH[2]} ;;
-      "Install Reason") pkg_reason=${BASH_REMATCH[2]} ;;
-      "Validated By") pkg_validated=${BASH_REMATCH[2]} ;;
+      E)
+        eligible_explicit+=("$a")
+        cache_lines+=("E	$a")
+        ;;
+      H)
+        has_stdout=1
+        ;;
+      R)
+        pacman_rc=$a
+        awk_rc=$b
+        ;;
     esac
+  done < <(printf '%s\n' "$parsed")
+
+  if (( pacman_rc != 0 )); then
+    if (( pacman_rc == 1 && has_stdout == 0 && err_has_non_warning == 0 )); then
+      if [[ $mode == "pending" ]]; then
+        exit 1
+      else
+        exit 0
+      fi
+    fi
+    exit "$pacman_rc"
   fi
-done <<<"$foreign_info"
-record_foreign_pkg
+  if (( awk_rc != 0 )); then
+    exit "$awk_rc"
+  fi
+
+  if [[ -n ${OMARCHY_AUR_FOREIGN_CACHE:-} ]] && (( ${#cache_lines[@]} > 0 )); then
+    if ! { printf '%s\n' "${cache_lines[@]}" "#complete" >"$OMARCHY_AUR_FOREIGN_CACHE"; } 2>/dev/null; then
+      rm -f "$OMARCHY_AUR_FOREIGN_CACHE" 2>/dev/null || true
+    fi
+  fi
+fi
 
 if [[ $mode == "pending" ]]; then
   if (( ${#eligible_explicit[@]} > 0 )); then

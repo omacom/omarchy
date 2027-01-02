@@ -173,7 +173,13 @@ SH
 # INSTALLED names the packages pacman reports as installed.
 cat >"$work/stubs/pacman" <<'SH'
 #!/bin/bash
-[[ $1 == "-Q" && $2 == "--" ]] && grep -Fxq "$3" <<<"${INSTALLED:-}"
+[[ $1 == "-Q" ]] || exit 1
+shift
+[[ ${1:-} == "--" ]] && shift
+(( $# > 0 )) || exit 0
+for pkg in "$@"; do
+  grep -Fxq "$pkg" <<<"${INSTALLED:-}" || exit 1
+done
 SH
 chmod +x "$work/stubs/"*
 

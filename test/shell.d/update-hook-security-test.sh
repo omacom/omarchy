@@ -399,7 +399,11 @@ case "$*" in
     ;;
   -Qmi)
     [[ -z ${TEST_QMI_ERR:-} ]] || printf '%s\n' "$TEST_QMI_ERR" >&2
-    [[ -z ${TEST_QMI_OUT:-} ]] || printf '%s\n' "$TEST_QMI_OUT"
+    if [[ -n ${TEST_QMI_OUT_FILE:-} ]]; then
+      cat "$TEST_QMI_OUT_FILE"
+    elif [[ -n ${TEST_QMI_OUT:-} ]]; then
+      printf '%s\n' "$TEST_QMI_OUT"
+    fi
     exit "${TEST_QMI_RC:-0}"
     ;;
   *)
@@ -550,3 +554,115 @@ AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_
 [[ $(<"$aur_tmp/out") == "local-app" ]] ||
   fail "--pending prints only eligible locally built explicit packages" "$(<"$aur_tmp/out")"
 pass "--pending reports only eligible locally built AUR packages without side effects"
+
+# Sharing OMARCHY_AUR_FOREIGN_CACHE between --pending and the actual update
+# avoids running pacman -Qmi twice back-to-back while preserving ignore lists.
+: >"$aur_tmp/log"
+aur_cache="$aur_tmp/foreign.cache"
+: >"$aur_cache"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$aur_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "--pending with foreign cache exits 0" "$(<"$aur_tmp/err")"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$aur_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "cached AUR update exits 0" "$(<"$aur_tmp/err")"
+(( $(grep -Fxc 'pacman COLUMNS=0 -Qmi' "$aur_tmp/log") == 1 )) ||
+  fail "cached --pending + update must run pacman -Qmi only once" "$(<"$aur_tmp/log")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel,repo-dep" "$aur_tmp/log" ||
+  fail "cached AUR update preserves skipped repo-origin ignore list" "$(<"$aur_tmp/log")"
+pass "shared foreign cache deduplicates pacman -Qmi between --pending and update"
+
+# An unwritable OMARCHY_AUR_FOREIGN_CACHE path must fall back cleanly instead
+# of aborting omarchy-update-aur-pkgs under set -e.
+: >"$aur_tmp/log"
+unwritable_cache="$aur_tmp/missing-dir/foreign.cache"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$unwritable_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" --pending >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "--pending with unwritable foreign cache exits 0" "$(<"$aur_tmp/err")"
+[[ $(<"$aur_tmp/out") == "local-app" ]] ||
+  fail "--pending with unwritable foreign cache still reports eligible packages" "$(<"$aur_tmp/out")"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$unwritable_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "AUR update with unwritable foreign cache exits 0" "$(<"$aur_tmp/err")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel,repo-dep" "$aur_tmp/log" ||
+  fail "AUR update with unwritable foreign cache still runs yay with ignore list" "$(<"$aur_tmp/log")"
+pass "unwritable foreign cache falls back cleanly in omarchy-update-aur-pkgs"
+
+# A truncated/incomplete OMARCHY_AUR_FOREIGN_CACHE file (missing the terminal
+# #complete sentinel, e.g. after ENOSPC mid-write) must be ignored so
+# omarchy-update-aur-pkgs re-runs pacman -Qmi in memory and never omits a
+# repo-origin package from --ignore.
+: >"$aur_tmp/log"
+truncated_cache="$aur_tmp/truncated.cache"
+printf 'E\tlocal-app\n' >"$truncated_cache"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  OMARCHY_AUR_FOREIGN_CACHE="$truncated_cache" TEST_QMI_OUT="$qmi_mixed" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "AUR update with truncated foreign cache exits 0" "$(<"$aur_tmp/err")"
+(( $(grep -Fxc 'pacman COLUMNS=0 -Qmi' "$aur_tmp/log") == 1 )) ||
+  fail "truncated foreign cache must re-run pacman -Qmi" "$(<"$aur_tmp/log")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel,repo-dep" "$aur_tmp/log" ||
+  fail "truncated foreign cache must not omit repo-origin packages from --ignore" "$(<"$aur_tmp/log")"
+pass "truncated foreign cache is ignored and pacman -Qmi re-runs in memory"
+
+# Large (>100 KiB) pacman -Qmi output under a nonexistent TMPDIR must succeed
+# without touching TMPDIR.
+: >"$aur_tmp/log"
+qmi_large_file="$aur_tmp/qmi-large.txt"
+{
+  aur_stanza "repo-kernel" "Omarchy <pkgs@omarchy.org>" "Explicitly installed" "Signature"
+  for i in $(seq 1 900); do
+    aur_stanza "local-app-$i" "Unknown Packager" "Installed as a dependency for another package" "None"
+  done
+  aur_stanza "local-app" "Unknown Packager" "Explicitly installed" "None"
+} >"$qmi_large_file"
+AUR_TEST_LOG="$aur_tmp/log" OMARCHY_PATH="$SUDO_TEST_ROOT" PATH="$aur_bin:$SUDO_TEST_ROOT/bin:$PATH" \
+  TMPDIR="$aur_tmp/nonexistent-tmpdir" TEST_QMI_OUT_FILE="$qmi_large_file" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs" >"$aur_tmp/out" 2>"$aur_tmp/err" ||
+  fail "large pacman -Qmi output under nonexistent TMPDIR exits 0" "$(<"$aur_tmp/err")"
+grep -Fxq "yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel" "$aur_tmp/log" ||
+  fail "large pacman -Qmi output under nonexistent TMPDIR preserves ignore list" "$(<"$aur_tmp/log")"
+pass "large pacman -Qmi output works without TMPDIR"
+
+# If TMPDIR becomes nonexistent/unwritable before the AUR phase, mktemp failure
+# for the best-effort foreign cache must not abort omarchy-update before the
+# real omarchy-update-aur-pkgs and omarchy-update-boot run.
+ephemeral_tmpdir="$boundary_tmp/ephemeral-tmpdir"
+mkdir -p "$ephemeral_tmpdir"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
+copy_boundary_file bin/omarchy-update-aur-pkgs
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-mise" <<STUB
+#!/bin/bash
+rm -rf "$ephemeral_tmpdir"
+STUB
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<STUB
+#!/bin/bash
+if [[ \$* == "-Qmi" ]]; then
+  printf 'step:pacman -Qmi\n' >>"\$SUDO_TEST_LOG"
+  printf '%s\n' "\$TEST_QMI_MIXED"
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-mise" "$SUDO_TEST_ROOT/bin/pacman"
+
+reset_boundary
+rm -f "$boundary_tmp/fail-next-auth"
+TEST_QMI_MIXED="$qmi_mixed" TMPDIR="$ephemeral_tmpdir" run_update -y ||
+  fail "omarchy-update aborted when TMPDIR became nonexistent before AUR cache mktemp" "$(<"$boundary_tmp/output")"
+(( $(grep -Fxc 'step:pacman -Qmi' "$SUDO_TEST_LOG") == 2 )) ||
+  fail "omarchy-update did not run real omarchy-update-aur-pkgs (--pending + update) when cache mktemp failed" "$(<"$SUDO_TEST_LOG")"
+grep -Fxq 'step:yay -Sua --noconfirm --cleanafter --ignore gcc14,gcc14-libs,repo-kernel,repo-dep' "$SUDO_TEST_LOG" ||
+  fail "real omarchy-update-aur-pkgs did not invoke yay with expected ignore list when TMPDIR vanished" "$(<"$SUDO_TEST_LOG")"
+grep -Fxq 'step:omarchy-update-boot ' "$SUDO_TEST_LOG" ||
+  fail "omarchy-update skipped omarchy-update-boot when cache mktemp failed" "$(<"$SUDO_TEST_LOG")"
+aur_failed_msg=$(jq -er '."update.aurFailed"' "$catalog")
+aur_failed_msg="${aur_failed_msg//%1/\'omarchy update aur pkgs\'}"
+if grep -Fq "$aur_failed_msg" "$boundary_tmp/output"; then
+  fail "omarchy-update reported AUR failure when real omarchy-update-aur-pkgs succeeded without TMPDIR" "$(<"$boundary_tmp/output")"
+fi
+pass "nonexistent TMPDIR before AUR phase still runs real omarchy-update-aur-pkgs and omarchy-update-boot"
