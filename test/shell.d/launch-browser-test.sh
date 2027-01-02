@@ -126,6 +126,56 @@ grep -Fx '^zen$' "$focus_log" >/dev/null ||
 
 pass "browser launcher follows opened links to the browser workspace"
 
+# A running browser opens a link in the window it saw focused last, so a window
+# on the current workspace has to be focused before the handoff, then the
+# browser is followed as usual in case none was there.
+focus_args="$test_tmp/focus-args"
+order_log="$test_tmp/order"
+cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_FOCUS_ARGS"
+printf 'focus %s\n' "$*" >>"$OMARCHY_TEST_BROWSER_ORDER"
+SH
+cat >"$mock_bin/omarchy-cmd-browser-handoff" <<'SH'
+#!/bin/bash
+printf 'handoff %s\n' "$*" >>"$OMARCHY_TEST_BROWSER_ORDER"
+SH
+chmod +x "$mock_bin/omarchy-hyprland-focus-app" "$mock_bin/omarchy-cmd-browser-handoff"
+rm -f "$focus_args" "$order_log" "$launch_log"
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE=test \
+  OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_FOCUS_ARGS="$focus_args" \
+  OMARCHY_TEST_BROWSER_ORDER="$order_log" \
+  bash "$ROOT/bin/omarchy-launch-browser" "https://example.test/here"
+
+[[ $(sed -n 1p "$focus_args") == '--active-workspace ^chromium.*$' ]] ||
+  fail "browser launcher first focuses a browser window on the current workspace" "$(cat "$focus_args")"
+[[ $(sed -n 2p "$focus_args") == '^chromium.*$' ]] ||
+  fail "browser launcher still follows the browser afterwards" "$(cat "$focus_args")"
+
+# Both mocks share one log, so the order of focus and handoff is checked, not
+# just the order of the two focus calls.
+[[ $(sed -n 1p "$order_log") == 'focus --active-workspace ^chromium.*$' ]] ||
+  fail "browser launcher focuses the current workspace before handing off the URL" "$(cat "$order_log")"
+[[ $(sed -n 2p "$order_log") == 'handoff chromium https://example.test/here' ]] ||
+  fail "browser launcher hands the URL off after the workspace-local focus" "$(cat "$order_log")"
+[[ $(sed -n 3p "$order_log") == 'focus ^chromium.*$' ]] ||
+  fail "browser launcher follows the browser after the handoff" "$(cat "$order_log")"
+rm -f "$mock_bin/omarchy-cmd-browser-handoff"
+
+rm -f "$focus_args"
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" HYPRLAND_INSTANCE_SIGNATURE=test \
+  OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" OMARCHY_TEST_BROWSER_FOCUS_ARGS="$focus_args" \
+  bash "$ROOT/bin/omarchy-launch-browser"
+[[ ! -e $focus_args ]] || fail "browser launcher moves no focus without a URL"
+
+pass "browser launcher opens links in a browser window on the current workspace"
+
+cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
+#!/bin/bash
+printf '%s\n' "$1" >"$OMARCHY_TEST_BROWSER_FOCUS"
+SH
+chmod +x "$mock_bin/omarchy-hyprland-focus-app"
+
 rm -f "$launch_log"
 cat >"$mock_bin/omarchy-cmd-browser-handoff" <<'SH'
 #!/bin/bash
