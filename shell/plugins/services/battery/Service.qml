@@ -105,7 +105,7 @@ Item {
   }
 
   function checkBattery() {
-    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, notifiedLowBattery)
+    var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, notifiedLowBattery, lowBatteryWarningRecoveryThreshold)
     if (state.notify) {
       if (sendLowBatteryWarning(state.level)) notifiedLowBattery = true
     } else {

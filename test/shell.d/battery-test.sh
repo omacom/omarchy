@@ -56,6 +56,32 @@ assertEqual(
 )
 const recovered = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: charging }, discharging, 10, true)
 assertEqual(recovered.notifiedLowBattery, false, 'battery re-arms after recovering above the threshold')
+// While discharging below the recovery threshold the latch stays set so a
+// warning still on screen is not duplicated by readings near the threshold.
+assertEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: discharging }, discharging, 10, true, 20).notifiedLowBattery,
+  true,
+  'battery keeps the latch while discharging below the recovery threshold'
+)
+assertEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: discharging }, discharging, 10, true, 20).notify,
+  false,
+  'battery does not re-send a warning that is still visible below recovery'
+)
+assertEqual(
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.21, state: discharging }, discharging, 10, true, 20).notifiedLowBattery,
+  false,
+  'battery clears the latch once the level passes the recovery threshold'
+)
+// A discharge hovering around the warning threshold sends only one warning.
+let hoverWarned = false
+let hoverWarnings = 0
+for (const level of [0.1, 0.11, 0.1, 0.12, 0.1]) {
+  const result = battery.shouldWarnLowBattery({ isPresent: true, percentage: level, state: discharging }, discharging, 10, hoverWarned, 20)
+  hoverWarned = result.notifiedLowBattery
+  hoverWarnings += Number(result.notify)
+}
+assertEqual(hoverWarnings, 1, 'battery sends one warning while the level hovers near the threshold')
 assertEqual(
   battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.08, state: charging }, discharging, true, 20),
   true,
