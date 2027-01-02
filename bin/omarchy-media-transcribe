@@ -9,6 +9,7 @@
 
 import argparse
 import html
+import http.client
 import json
 import os
 import re
@@ -32,7 +33,7 @@ SUBTITLE_LINE = 42
 def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
   """Write the file's audio as 16 kHz mono PCM, and return its pauses"""
   proc = subprocess.run(
-    ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-y", "-i", str(media), "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
+    ["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-y", "-i", str(media.resolve()), "-map", "0:a:0", "-ac", "1", "-ar", str(RATE),
      "-af", "silencedetect=noise=-35dB:duration=0.3", "-f", "s16le", pcm],
     stderr=subprocess.PIPE, text=True, errors="replace",
   )
@@ -40,8 +41,8 @@ def decode(media: Path, pcm: str) -> list[tuple[float, float]]:
     raise RuntimeError(f"{media} has no audio")
   if proc.returncode != 0:
     raise RuntimeError(f"Could not read audio from {media}: {(proc.stderr.strip().splitlines() or ['ffmpeg failed'])[-1]}")
-  starts = [max(0.0, float(value)) for value in re.findall(r"silence_start: (-?[\d.]+)", proc.stderr)]
-  ends = [float(value) for value in re.findall(r"silence_end: (-?[\d.]+)", proc.stderr)]
+  starts = [max(0.0, float(value)) for value in re.findall(r"silence_start: (-?[\d.]+(?:[eE][+-]?\d+)?)", proc.stderr)]
+  ends = [float(value) for value in re.findall(r"silence_end: (-?[\d.]+(?:[eE][+-]?\d+)?)", proc.stderr)]
   return list(zip(starts, ends))
 
 
@@ -69,13 +70,18 @@ def transcribe(opener, target: dict, key: str, audio: bytes, language: str | Non
   )
   try:
     with opener.open(request, timeout=300) as response:
-      return json.load(response)["text"].strip()
+      payload = json.load(response)
   except urllib.error.HTTPError as err:
     try:
       detail = json.load(err)["error"]
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, http.client.HTTPException):
       detail = f"HTTP {err.code}"
     raise RuntimeError(f"{target['label']}: {detail}")
+  except (ValueError, http.client.HTTPException) as err:
+    raise RuntimeError(f"{target['label']}: invalid response ({err})")
+  if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
+    raise RuntimeError(f"{target['label']}: invalid transcription response")
+  return payload["text"].strip()
 
 
 def cues(start: float, end: float, text: str, pauses: list[tuple[float, float]]) -> list[tuple[float, float, str]]:
@@ -128,8 +134,10 @@ def main() -> int:
 
   if not args.file.is_file():
     raise RuntimeError(f"File not found: {args.file}")
-  if args.output and args.output.exists():
+  if args.output and (args.output.exists() or args.output.is_symlink()):
     raise RuntimeError(f"{args.output} already exists")
+  if args.output and not args.output.parent.is_dir():
+    raise RuntimeError(f"Output directory not found: {args.output.parent}")
   fmt = args.format or (args.output.suffix.lstrip(".").lower() if args.output else "txt")
   if fmt not in ("txt", "srt", "vtt"):
     raise RuntimeError(f"Output must be a .txt, .srt or .vtt file (got {args.output.name}), or pass --format")
@@ -149,15 +157,17 @@ def main() -> int:
     duration = os.path.getsize(pcm) / 2 / RATE
     spoken = []
     with open(pcm, "rb") as audio:
-      for start, end in chunks(duration, pauses, TEXT_SECONDS if fmt == "txt" else SUBTITLE_SECONDS):
+      try:
+        for start, end in chunks(duration, pauses, TEXT_SECONDS if fmt == "txt" else SUBTITLE_SECONDS):
+          if sys.stderr.isatty():
+            print(f"\r\033[K\033[?7lTranscribing {start / duration:.0%}: {args.file.name}\033[?7h", end="", file=sys.stderr, flush=True)
+          first, last = round(start * RATE), round(end * RATE)
+          audio.seek(first * 2)
+          if text := transcribe(opener, target, key, audio.read((last - first) * 2), args.language):
+            spoken.append((start, end, text))
+      finally:
         if sys.stderr.isatty():
-          print(f"\r\033[K\033[?7lTranscribing {start / duration:.0%}: {args.file.name}\033[?7h", end="", file=sys.stderr, flush=True)
-        first, last = round(start * RATE), round(end * RATE)
-        audio.seek(first * 2)
-        if text := transcribe(opener, target, key, audio.read((last - first) * 2), args.language):
-          spoken.append((start, end, text))
-    if sys.stderr.isatty():
-      print("\r\033[K", end="", file=sys.stderr, flush=True)
+          print("\r\033[K", end="", file=sys.stderr, flush=True)
 
   if not spoken:
     raise RuntimeError(f"No speech found in {args.file}")
