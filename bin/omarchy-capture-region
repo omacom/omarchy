@@ -62,17 +62,24 @@ JQ_MONITOR_GEO='
 # monitor's content and has no place of its own in the layout.
 JQ_LAID_OUT='select((.mirrorOf // "none") == "none")'
 
+# The scratchpad and the Quake console are special workspaces, which open over
+# the active one. Newer Hyprland gives them no id, only a name.
 visible_workspaces() {
-  hyprctl monitors -j | jq -c "[.[] | ${JQ_LAID_OUT} | .activeWorkspace.id]"
+  hyprctl monitors -j | jq -c "[.[] | ${JQ_LAID_OUT} | {id: .activeWorkspace.id, special: (.specialWorkspace.name // \"\")}]"
 }
 
 # Hyprland leaves covered siblings hidden=false when a workspace client is
 # fullscreen or maximized, but reports them as visible=false. Windows stacked
 # at identical geometry collapse to one rectangle: slurp cannot tell them
-# apart, and duplicates would stall the Tab cycle on the first copy.
+# apart, and duplicates would stall the Tab cycle on the first copy. Under an
+# open special workspace only the pinned windows still show, above it.
 window_rects() {
   hyprctl clients -j | jq -r --argjson ws "$(visible_workspaces)" \
-    '[.[] | select(.workspace.id as $id | ($ws | index($id)) != null and .visible == true) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"] | unique[]'
+    '[.[] | . as $w
+      | select(.visible == true and any($ws[];
+          (.special != "" and .special == $w.workspace.name)
+          or (.id == $w.workspace.id and (.special == "" or $w.pinned == true))))
+      | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"] | unique[]'
 }
 
 monitor_rects() {

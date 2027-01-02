@@ -112,7 +112,7 @@ case $1 in
 monitors)
   echo '[
     {"name": "eDP-1", "focused": true, "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 1}},
-    {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}}
+    {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}, "specialWorkspace": {"name": "'"$SPECIAL"'"}}
   ]'
   ;;
 clients)
@@ -121,7 +121,9 @@ clients)
     {"at": [10, 40], "size": [1900, 1150], "hidden": false, "visible": true, "workspace": {"id": 1}},
     {"at": [10, 40], "size": [940, 1030], "hidden": false, "visible": false, "workspace": {"id": 1}},
     {"at": [2000, 100], "size": [800, 600], "hidden": false, "visible": true, "workspace": {"id": 2}},
-    {"at": [2100, 200], "size": [300, 300], "hidden": false, "visible": true, "workspace": {"id": 3}}
+    {"at": [2100, 200], "size": [300, 300], "hidden": false, "visible": true, "workspace": {"id": 3}},
+    {"at": [2050, 150], "size": [200, 200], "hidden": false, "visible": true, "pinned": true, "workspace": {"id": 2}},
+    {"at": [1930, 40], "size": [2540, 1390], "hidden": false, "visible": true, "workspace": {"name": "special:scratchpad"}}
   ]'
   ;;
 esac
@@ -134,7 +136,7 @@ picked=$(SLURP_OUT="2200,300 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:
 [[ $picked == "monitor:DP-1" ]] || fail "a bare click on an unfocused monitor snaps to it (got: $picked)"
 
 rects=$(<"$stub_bin/rects")
-[[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
+[[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* && $rects != *"1930,40 2540x1390"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
 
 pass "capture picker snaps a bare click on any monitor"
 
@@ -145,3 +147,12 @@ for mode in windows smart; do
   [[ $rects == *"10,40 1900x1150"* && $rects != *"10,40 940x1030"* ]] || fail "$mode picker keeps the maximized window and excludes its covered sibling" "$rects"
 done
 pass "window and screen-recording pickers keep the maximized window and exclude its covered sibling"
+
+# The scratchpad's window covers the smaller ones of the workspace it opens over.
+SPECIAL="special:scratchpad" SLURP_OUT="1930,40 2540x1390" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" \
+  "$ROOT/bin/omarchy-capture-region" smart >/dev/null
+rects=$(<"$stub_bin/rects")
+[[ $rects == *"1930,40 2540x1390"* && $rects == *"2050,150 200x200"* && $rects != *"2000,100 800x600"* ]] ||
+  fail "an open scratchpad offers its own and pinned windows, not those behind it" "$rects"
+[[ $rects == *"10,40 1900x1150"* ]] || fail "another monitor keeps its windows while a scratchpad is open" "$rects"
+pass "the picker offers an open scratchpad's windows, not those behind it"
