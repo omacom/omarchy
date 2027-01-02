@@ -1,0 +1,120 @@
+# Declarative package manifest for live system files shipped from this repository.
+#
+# Columns (tab-separated, no quoting):
+#   source<TAB>package<TAB>dest<TAB>mode<TAB>class
+#
+#   source   Path relative to the repository root.
+#   package  Owning Arch package in omacom/omarchy-pkgs:
+#              omarchy           - runtime package (omarchy / omarchy-dev)
+#              omarchy-settings  - settings package (omarchy-settings / omarchy-settings-dev)
+#              -                 - not packaged globally (class must be conditional)
+#   dest     Installed target path on the system (or staged /usr/share/omarchy/etc-overrides/
+#            path for upstream-owned /etc overrides applied by omarchy-settings.install).
+#   mode     4-digit octal file permission mode (e.g. 0644, 0755).
+#   class    packaged    - installed unconditionally by the owning PKGBUILD on every system.
+#            conditional - hardware- or feature-gated; installed on demand by setup commands
+#                          and intentionally excluded from omarchy-settings.
+#
+# Every file under default/systemd/{user,system,system-sleep}/, default/initcpio/,
+# and default/libalpm/hooks/ must be declared here; test/shell.d/package-manifest-test.sh
+# enforces coverage and schema integrity without needing an omarchy-pkgs checkout, and
+# verifies parity against both stable and -dev PKGBUILDs when OMARCHY_PKGS_PATH is available.
+#
+# Consuming from an omarchy-pkgs PKGBUILD package() function:
+#   while IFS=$'\t' read -r src pkg dst mode cls; do
+#     [[ -z $src || $src == \#* ]] && continue
+#     [[ $cls == "packaged" && $pkg == "omarchy-settings" ]] || continue
+#     install -Dm"$mode" "$srcdir/omarchy/$src" "$pkgdir$dst"
+#   done < "$srcdir/omarchy/default/package-manifest.tsv"
+#
+# source	package	dest	mode	class
+
+# systemd user units and drop-ins
+default/systemd/user/app.slice.d/10-oomd.conf	omarchy-settings	/usr/lib/systemd/user/app.slice.d/10-oomd.conf	0644	packaged
+default/systemd/user/bt-agent.service	omarchy-settings	/usr/lib/systemd/user/bt-agent.service	0644	packaged
+default/systemd/user/omarchy-boot-notify.service	omarchy-settings	/usr/lib/systemd/user/omarchy-boot-notify.service	0644	packaged
+default/systemd/user/omarchy-browser-prewarm.service	omarchy-settings	/usr/lib/systemd/user/omarchy-browser-prewarm.service	0644	packaged
+default/systemd/user/omarchy-camera-guard.service	-	~/.config/systemd/user/omarchy-camera-guard.service	0644	conditional
+default/systemd/user/omarchy-camera-relay.service	-	~/.config/systemd/user/omarchy-camera-relay.service	0644	conditional
+default/systemd/user/omarchy-clock-resync.service	omarchy-settings	/usr/lib/systemd/user/omarchy-clock-resync.service	0644	packaged
+default/systemd/user/omarchy-clock-resync.timer	omarchy-settings	/usr/lib/systemd/user/omarchy-clock-resync.timer	0644	packaged
+default/systemd/user/omarchy-cloud-headless.service	-	/etc/systemd/user/omarchy-cloud-headless.service	0644	conditional
+default/systemd/user/omarchy-crash-watch.service	omarchy-settings	/usr/lib/systemd/user/omarchy-crash-watch.service	0644	packaged
+default/systemd/user/omarchy-fcitx5.service	omarchy-settings	/usr/lib/systemd/user/omarchy-fcitx5.service	0644	packaged
+default/systemd/user/omarchy-migrate-notify.service	omarchy-settings	/usr/lib/systemd/user/omarchy-migrate-notify.service	0644	packaged
+default/systemd/user/omarchy-recover-internal-monitor.service	omarchy-settings	/usr/lib/systemd/user/omarchy-recover-internal-monitor.service	0644	packaged
+default/systemd/user/omarchy-sleep-lock.service	omarchy-settings	/usr/lib/systemd/user/omarchy-sleep-lock.service	0644	packaged
+default/systemd/user/omarchy-speaker-tuning.service	-	~/.config/systemd/user/omarchy-speaker-tuning.service	0644	conditional
+default/systemd/user/omarchy-tailscale-bridge-receive@.service	omarchy-settings	/usr/lib/systemd/user/omarchy-tailscale-bridge-receive@.service	0644	packaged
+default/systemd/user/omarchy-tailscale-bridge@.service	omarchy-settings	/usr/lib/systemd/user/omarchy-tailscale-bridge@.service	0644	packaged
+default/systemd/user/omarchy-tailscale-receive.service	omarchy-settings	/usr/lib/systemd/user/omarchy-tailscale-receive.service	0644	packaged
+default/systemd/user/wireplumber.service.d/10-omarchy-camera-access.conf	omarchy-settings	/usr/lib/systemd/user/wireplumber.service.d/10-omarchy-camera-access.conf	0644	packaged
+default/systemd/user/wireplumber.service.d/20-omarchy-soundwire.conf	omarchy-settings	/usr/lib/systemd/user/wireplumber.service.d/20-omarchy-soundwire.conf	0644	packaged
+
+# systemd system units and drop-ins
+default/systemd/system/camlink-4k-loopback.service	-	/etc/systemd/system/camlink-4k-loopback.service	0644	conditional
+default/systemd/system/fprintd.service.d/10-stop-timeout.conf	-	/etc/systemd/system/fprintd.service.d/10-stop-timeout.conf	0644	conditional
+default/systemd/system/omarchy-boot-confirm.service	omarchy-settings	/usr/lib/systemd/system/omarchy-boot-confirm.service	0644	packaged
+default/systemd/system/omarchy-boot-sync.service	omarchy-settings	/usr/lib/systemd/system/omarchy-boot-sync.service	0644	packaged
+default/systemd/system/omarchy-brcmfmac-hibernate.conf	-	/etc/systemd/system/systemd-hibernate.service.d/omarchy-brcmfmac.conf	0644	conditional
+default/systemd/system/omarchy-facetimehd-hibernate.conf	-	/etc/systemd/system/systemd-hibernate.service.d/omarchy-facetimehd.conf	0644	conditional
+default/systemd/system/omarchy-hibernate-swap.service	-	/etc/systemd/system/omarchy-hibernate-swap.service	0644	conditional
+default/systemd/system/omarchy-high-memory.service	omarchy-settings	/usr/lib/systemd/system/omarchy-high-memory.service	0644	packaged
+default/systemd/system/omarchy-hp-omnibook-x14-kr1-sleep.service	-	/etc/systemd/system/omarchy-hp-omnibook-x14-kr1-sleep.service	0644	conditional
+default/systemd/system/omarchy-mt7925-bluetooth-shutdown.service	-	/etc/systemd/system/omarchy-mt7925-bluetooth-shutdown.service	0644	conditional
+default/systemd/system/omarchy-powerprofiles-floor.service	-	/etc/systemd/system/omarchy-powerprofiles-floor.service	0644	conditional
+default/systemd/system/omarchy-zenbook-a16-nvme-gen3.service	-	/etc/systemd/system/omarchy-zenbook-a16-nvme-gen3.service	0644	conditional
+default/systemd/system/plocate-updatedb.service.d/10-omarchy.conf	omarchy-settings	/usr/lib/systemd/system/plocate-updatedb.service.d/10-omarchy.conf	0644	packaged
+default/systemd/system/supergfxd.service.d/delay-start.conf	-	/etc/systemd/system/supergfxd.service.d/delay-start.conf	0644	conditional
+default/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf	-	/etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf	0644	conditional
+default/systemd/system/systemd-pcrlogin@.service.d/10-omarchy-nvpcr.conf	omarchy-settings	/usr/lib/systemd/system/systemd-pcrlogin@.service.d/10-omarchy-nvpcr.conf	0644	packaged
+default/systemd/system/systemd-pcrproduct.service.d/10-omarchy-nvpcr.conf	omarchy-settings	/usr/lib/systemd/system/systemd-pcrproduct.service.d/10-omarchy-nvpcr.conf	0644	packaged
+default/systemd/system/systemd-tpm2-setup-early.service.d/10-omarchy-nvpcr.conf	omarchy-settings	/usr/lib/systemd/system/systemd-tpm2-setup-early.service.d/10-omarchy-nvpcr.conf	0644	packaged
+default/systemd/system/v4l2-relayd@camlink.service.d/camlink.conf	-	/etc/systemd/system/v4l2-relayd@camlink.service.d/camlink.conf	0644	conditional
+
+# systemd system-sleep hooks
+default/systemd/system-sleep/force-igpu	-	/usr/lib/systemd/system-sleep/force-igpu	0755	conditional
+default/systemd/system-sleep/fprintd-resume	-	/usr/lib/systemd/system-sleep/fprintd-resume	0755	conditional
+default/systemd/system-sleep/hp-omnibook-x14-kr1-sleep	-	/usr/lib/systemd/system-sleep/hp-omnibook-x14-kr1-sleep	0755	conditional
+default/systemd/system-sleep/keyboard-backlight	-	/usr/lib/systemd/system-sleep/keyboard-backlight	0755	conditional
+default/systemd/system-sleep/omarchy-intel-lpmd-wake-boost	-	/usr/lib/systemd/system-sleep/omarchy-intel-lpmd-wake-boost	0755	conditional
+default/systemd/system-sleep/omarchy-qualcomm-hibernate-recover	-	/usr/lib/systemd/system-sleep/omarchy-qualcomm-hibernate-recover	0755	conditional
+default/systemd/system-sleep/omarchy-sleep-stats	omarchy-settings	/usr/lib/systemd/system-sleep/omarchy-sleep-stats	0755	packaged
+default/systemd/system-sleep/unmount-fuse	omarchy-settings	/usr/lib/systemd/system-sleep/unmount-fuse	0755	packaged
+default/systemd/system-sleep/yoga-slim7x-lid-wake	-	/usr/lib/systemd/system-sleep/yoga-slim7x-lid-wake	0755	conditional
+
+# systemd daemon drop-ins
+default/systemd/timesyncd.conf.d/10-omarchy.conf	omarchy-settings	/usr/lib/systemd/timesyncd.conf.d/10-omarchy.conf	0644	packaged
+default/systemd/zram-generator.conf.d/90-omarchy.conf	omarchy-settings	/usr/lib/systemd/zram-generator.conf.d/90-omarchy.conf	0644	packaged
+
+# mkinitcpio hooks
+default/initcpio/hooks/omarchy-restore	omarchy-settings	/etc/initcpio/hooks/omarchy-restore	0644	packaged
+default/initcpio/hooks/omarchy-snapshot-overlay	omarchy-settings	/etc/initcpio/hooks/omarchy-snapshot-overlay	0644	packaged
+default/initcpio/install/omarchy-restore	omarchy-settings	/etc/initcpio/install/omarchy-restore	0644	packaged
+default/initcpio/install/omarchy-snapshot-overlay	omarchy-settings	/etc/initcpio/install/omarchy-snapshot-overlay	0644	packaged
+
+# libalpm hooks
+default/libalpm/hooks/00-omarchy-update-guard.hook	omarchy	/usr/share/libalpm/hooks/00-omarchy-update-guard.hook	0644	packaged
+default/libalpm/hooks/05-omarchy-passwordless-revoke.hook	omarchy-settings	/usr/share/libalpm/hooks/05-omarchy-passwordless-revoke.hook	0644	packaged
+default/libalpm/hooks/10-omarchy-hyprland-reload-pause.hook	omarchy	/usr/share/libalpm/hooks/10-omarchy-hyprland-reload-pause.hook	0644	packaged
+default/libalpm/hooks/90-omarchy-boot-splash.hook	omarchy	/usr/share/libalpm/hooks/90-omarchy-boot-splash.hook	0644	packaged
+default/libalpm/hooks/90-omarchy-hyprland-reload-resume.hook	omarchy	/usr/share/libalpm/hooks/90-omarchy-hyprland-reload-resume.hook	0644	packaged
+default/libalpm/hooks/91-omarchy-initcpio-rebuild.hook	omarchy	/usr/share/libalpm/hooks/91-omarchy-initcpio-rebuild.hook	0644	packaged
+
+# upstream-owned /etc overrides (staged under /usr/share/omarchy/etc-overrides/)
+default/bashrc	omarchy-settings	/usr/share/omarchy/etc-overrides/dot.bashrc	0644	packaged
+etc/cups/cups-browsed.conf	omarchy-settings	/usr/share/omarchy/etc-overrides/cups-cups-browsed.conf	0644	packaged
+etc/cups/cups-files.conf	omarchy-settings	/usr/share/omarchy/etc-overrides/cups-cups-files.conf	0644	packaged
+etc/nsswitch.conf	omarchy-settings	/usr/share/omarchy/etc-overrides/nsswitch.conf	0644	packaged
+etc/plymouth/plymouthd.conf	omarchy-settings	/usr/share/omarchy/etc-overrides/plymouth-plymouthd.conf	0644	packaged
+etc/security/faillock.conf	omarchy-settings	/usr/share/omarchy/etc-overrides/security-faillock.conf	0644	packaged
+
+# other package-owned live system files under default/
+default/applications/mimeapps.list	omarchy-settings	/usr/share/applications/mimeapps.list	0644	packaged
+default/environment.d/10-omarchy-fcitx.conf	omarchy-settings	/usr/lib/environment.d/10-omarchy-fcitx.conf	0644	packaged
+default/fontconfig/conf.avail/50-omarchy.conf	omarchy-settings	/usr/share/fontconfig/conf.avail/50-omarchy.conf	0644	packaged
+default/fonts/omarchy/omarchy.ttf	omarchy-settings	/usr/share/fonts/omarchy/omarchy.ttf	0644	packaged
+default/snapper/root	omarchy-settings	/etc/snapper/config-templates/omarchy	0644	packaged
+default/uwsm/env.d/10-omarchy	omarchy-settings	/usr/share/uwsm/env.d/10-omarchy	0644	packaged
+default/wayland-sessions/omarchy.desktop	omarchy-settings	/usr/local/share/wayland-sessions/omarchy.desktop	0644	packaged
+default/xdg-terminal-exec/hyprland-xdg-terminals.list	omarchy-settings	/usr/share/xdg-terminal-exec/hyprland-xdg-terminals.list	0644	packaged
