@@ -22,9 +22,9 @@ o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]
 -- take the titlebar like any other window.
 --
 -- Their maximize requests stay suppressed (windows.lua scopes that rule to
--- them): Hyprland takes any maximize request as a toggle, so Chrome's request
--- to return to "maximized" after leaving fullscreen would maximize a normal
--- window.
+-- them and their web apps): Hyprland takes any maximize request as a toggle,
+-- so Chrome's request to return to "maximized" after leaving fullscreen would
+-- maximize a normal window.
 o.self_framed_apps = o.chromium_browsers
 
 local function file_exists(path)
