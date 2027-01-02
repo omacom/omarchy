@@ -35,7 +35,7 @@
 #new-stage { height: 100%; overflow-y: auto; display: grid; place-items: center; padding: 24px; text-align: center; }
 
 /* The theme on the desktop of the stock themes' preview.png: Neovim, btop, eza and
-   Folio, tiled with Hyprland's gaps and borders under a see-through bar. Sizes
+   Folio, tiled with Hyprland's gaps and borders beside the theme's bar. Sizes
    follow its width, so it is one picture at any size; only the text is a little
    larger than life, to be read at this scale. */
 #desk {
@@ -47,15 +47,28 @@
 #desk { cursor: pointer; user-select: none; }
 #desk:not([data-shows="windows"]) .d-win, #desk:not([data-shows="menu"]) :is(.d-menu, .d-panel, .d-note) { display: none; }
 
-.d-bar { inset: 0 0 auto; height: 2.03cqw; padding: 0 0.8cqw; display: flex; align-items: center; justify-content: space-between; }
-#desk .d-bar { color: var(--bar-text, var(--t-foreground)); }
-.d-bar.mist { background: linear-gradient(color-mix(in srgb, var(--t-background) 70%, transparent), transparent); }
-.d-bar > span { display: flex; align-items: center; gap: 0.85cqw; flex: 1; }
+#desk .d-bar {
+  inset: 0 0 auto; height: var(--bar-size); padding: 0 0.8cqw; display: flex; align-items: center;
+  color: var(--bar-text, var(--bar-ink)); overflow: hidden;
+}
+#desk[data-bar="bottom"] .d-bar { inset: auto 0 0; }
+#desk:is([data-bar="left"], [data-bar="right"]) .d-bar {
+  inset: 0 auto 0 0; height: auto; width: var(--bar-size); padding: 0.8cqw 0; flex-direction: column;
+}
+#desk[data-bar="right"] .d-bar { inset: 0 0 0 auto; }
+.d-bar.glassy { backdrop-filter: blur(1cqw); }
+.d-bar.mist { background: linear-gradient(var(--bar-angle), color-mix(in srgb, var(--bar-fill) 65%, transparent), transparent 150%); }
+.d-bar > span { display: flex; flex-direction: inherit; align-items: center; gap: 0.85cqw; flex: 1; }
 .d-bar > :nth-child(2) { justify-content: center; }
 .d-bar > :nth-child(3) { justify-content: flex-end; }
+.d-bar .clock { white-space: pre; text-align: center; }
 .d-bar i { font-style: normal; font-size: 1cqw; }
 .d-bar .logo { font-family: omarchy; }
 .d-bar s { text-decoration: none; opacity: 0.5; }
+
+/* Even a window scrolling off the edge stays out of the bar. */
+.d-workspace { inset: var(--bar-top) var(--bar-right) var(--bar-bottom) var(--bar-left); overflow: clip; }
+.d-workspace > * { position: absolute; }
 
 /* A window or a surface of the shell, shaped by paintLook. Its border is a ring of
    its own, as a gradient can't be a CSS border with round corners. */
@@ -66,14 +79,14 @@
 }
 .d-win {
   --edge: var(--edge-inactive); --t-win: color-mix(in srgb, var(--t-background) var(--term), transparent);
-  width: calc((100cqw - var(--gap-left) - var(--gap-right) - var(--gap)) / 2); height: calc((56.25cqw - var(--gap-top) - var(--gap-bottom) - var(--gap)) / 2);
+  width: calc((100% - var(--gap-left) - var(--gap-right) - var(--gap)) / 2); height: calc((100% - var(--gap-top) - var(--gap-bottom) - var(--gap)) / 2);
   white-space: pre; padding: 1.26cqw; background: var(--t-win); opacity: var(--opacity-inactive);
   backdrop-filter: var(--blur); box-shadow: var(--shadow-inactive); filter: var(--dim);
 }
-.d-win:nth-child(even) { left: var(--gap-left); }
-.d-win:nth-child(odd) { right: var(--gap-right); }
-.d-win:nth-child(-n+3) { top: var(--gap-top); }
-.d-win:nth-child(n+4) { bottom: var(--gap-bottom); }
+.d-nvim, .d-term { left: var(--gap-left); }
+.d-btop, .d-folio { right: var(--gap-right); }
+.d-nvim, .d-btop { top: var(--gap-top); }
+.d-term, .d-folio { bottom: var(--gap-bottom); }
 .d-win.active { --edge: var(--edge-active); opacity: var(--opacity-active); box-shadow: var(--shadow-active); filter: none; }
 .d-folio { background: var(--t-background); backdrop-filter: none; }
 #desk[data-layout="floating"] .d-win { width: 46cqw; height: 24cqw; }
@@ -92,9 +105,11 @@
 #desk .d-menu { left: 41cqw; top: 14cqw; width: 18cqw; padding: 1.4cqw; font-size: 1cqw; line-height: 2.7cqw; }
 .d-menu .row { position: relative; padding: 0 0.9cqw; border-radius: calc(var(--radius) * 0.7); corner-shape: superellipse(var(--corner)); }
 .d-menu .on { background: var(--on-fill); color: var(--on-text); }
-.d-panel { right: 0.6cqw; top: 2.6cqw; width: 21cqw; line-height: 1.9cqw; }
+.d-panel { right: calc(0.6cqw + var(--bar-right)); top: calc(0.6cqw + var(--bar-top)); width: 21cqw; line-height: 1.9cqw; }
+#desk:not([data-bar="top"]) .d-panel { top: auto; bottom: calc(0.6cqw + var(--bar-bottom)); }
+#desk[data-bar="left"] .d-panel { right: auto; left: calc(0.6cqw + var(--bar-left)); }
 .d-panel u { display: block; height: 0.3cqw; margin: 0.4cqw 0 0.7cqw; background: linear-gradient(90deg, currentColor 60%, color-mix(in srgb, currentColor 25%, transparent) 60%); }
-.d-note { right: 0.6cqw; top: 18cqw; width: 21cqw; line-height: 1.6cqw; }
+.d-note { right: calc(0.6cqw + var(--bar-right)); top: max(18cqw, 12cqw + var(--bar-top)); width: 21cqw; line-height: 1.6cqw; }
 
 .d-nvim { padding-left: 0.76cqw; }
 .d-status { position: absolute; inset: auto 1.1cqw 0.9cqw 0.6cqw; display: flex; }
@@ -446,24 +461,38 @@
   const win = (kind, html) => `<div class="d-win framed ${kind}">${html}</div>`;
   $('desk').innerHTML = `<div class="d-bar">
       <span><i class="logo">\ue900</i>${icon(0xF14FB)}${[2, 3, 4, 5].map(n => `<s>${n}</s>`).join('')}</span>
-      <span>${t('red', icon(0xF06B0))}Sunday 21:14${icon(0xF01E7)}${icon(0xF0163)}</span>
+      <span>${t('red', icon(0xF06B0))}<span class="clock"></span>${icon(0xF01E7)}${icon(0xF0163)}</span>
       <span>${[0xF0141, 0xF06A9, 0xF00AF, 0xF0928, 0xF057E, 0xF0379].map(icon).join('')}</span></div>`
-    + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio())
+    + '<div class="d-workspace">' + win('d-nvim', nvim()) + win('d-btop', btop()) + win('d-term', listing()) + win('d-folio active', folio()) + '</div>'
     + `<div class="d-menu framed" data-surface="menu"><div style="opacity:0.6">Go…</div>${MENU.map(([code, name], i) => `<div class="row${i ? '' : ' on framed'}">${icon(code)}  ${name}</div>`).join('')}</div>`
     + `<div class="d-panel framed" data-surface="popups">${b('Audio')}<br>Output<u></u>Input<u></u></div>`
     + `<div class="d-note framed" data-surface="notifications">${b('Theme Studio')}<br>Notifications look like this</div>`;
 
-  // The bar has no background, so the shell picks its text to suit the wallpaper.
+  // Only a clear bar asks the shell to pick its text from the wallpaper.
   let barAsked = '';
-  async function paintBar({ palette }, image, picked) {
-    const asked = JSON.stringify([activeItem, image, picked, palette.foreground, palette.background]);
+  async function paintBar(view, image, picked) {
+    const bar = $('desk').querySelector('.d-bar');
+    const look = setting(view, 'bar.background');
+    const glassy = look === 'glassy', clear = !glassy && look !== 'opaque';
+    const style = setting(view, 'shell.bar', {});
+    const alpha = Number.isFinite(style.background_alpha) ? Math.max(0, style.background_alpha) : 1;
+    const background = style.background || 'background';
+    const first = String(background).trim().split(/\s+/).find(part => !part.endsWith('deg'));
+    const fill = cssColor(view, first, Math.min(alpha, glassy ? 0.35 : 1));
+    const vertical = ['left', 'right'].includes(view.bar.position);
+    bar.classList.toggle('glassy', glassy);
+    bar.style.setProperty('--bar-fill', fill);
+    bar.style.background = clear ? '' : glassy ? fill : cssFill(view, background, Math.min(alpha, 1), vertical);
+    const asked = JSON.stringify([activeItem, shownMode, image, picked, clear, view.bar, view.palette.background]);
     if (asked === barAsked) return;
     barAsked = asked;
-    if (!image) return $('desk').style.removeProperty('--bar-text');
+    bar.classList.remove('mist');
+    bar.style.removeProperty('--bar-text');
+    if (!image || !clear) return;
     const { text } = await api('POST', '/api/theme/bar', { theme: activeItem, mode: shownMode, name: image.name, picked }).catch(() => ({}));
     if (!text || asked !== barAsked) return;
-    $('desk').firstElementChild.classList.toggle('mist', text === 'mist');
-    $('desk').style.setProperty('--bar-text', text === 'mist' ? 'var(--t-foreground)' : text);
+    bar.classList.toggle('mist', text === 'mist');
+    if (text !== 'mist') bar.style.setProperty('--bar-text', text);
   }
 
   // A color as theme.toml writes it: a name from the palette, #rrggbb(aa), rgb() or rgba().
@@ -473,9 +502,9 @@
   }
 
   // One color or several with an angle, which Hyprland and the shell count from the right.
-  function cssFill(view, value, alpha) {
+  function cssFill(view, value, alpha, vertical = false) {
     const parts = String(value).split(/\s+/).filter(Boolean);
-    const angle = parseFloat(parts.find(part => /^-?[\d.]+deg$/.test(part)) ?? 0) + 90;
+    const angle = parseFloat(parts.find(part => /^-?[\d.]+deg$/.test(part)) ?? 0) + (vertical ? 0 : 90);
     const colors = parts.filter(part => !/^-?[\d.]+deg$/.test(part)).map(part => cssColor(view, part, alpha));
     return `linear-gradient(${angle}deg, ${(colors.length > 1 ? colors : [colors[0], colors[0]]).join(', ')})`;
   }
@@ -505,10 +534,16 @@
     const css = (name, value, el = desk) => el.style.setProperty(`--${name}`, value);
     const [top, right, bottom, left] = [get('hyprland.gaps_out')].flat().length === 4 ? get('hyprland.gaps_out') : Array(4).fill(get('hyprland.gaps_out'));
     desk.dataset.layout = get('hyprland.layout');
-    css('gap-top', `${2.03 + Math.max(0, top - 10) * 0.06}cqw`);
-    css('gap-right', px(right));
-    css('gap-bottom', px(bottom));
-    css('gap-left', px(left));
+    const { position, size, text } = view.bar;
+    desk.dataset.bar = position;
+    desk.querySelector('.clock').textContent = ['left', 'right'].includes(position) ? '21\n—\n14' : 'Sunday 21:14';
+    css('bar-size', `${size / 12.8}cqw`);
+    css('bar-ink', text === view.palette.foreground ? 'var(--t-foreground)' : text);
+    css('bar-angle', { top: 'to bottom', bottom: 'to top', left: 'to right', right: 'to left' }[position]);
+    for (const [side, gap] of Object.entries({ top, right, bottom, left })) {
+      css(`bar-${side}`, side === position ? 'var(--bar-size)' : '0cqw');
+      css(`gap-${side}`, px(side === position ? Math.max(0, gap - 10) : gap));
+    }
     css('gap', px(get('hyprland.gaps_in') * 2));
     css('radius', px(get('hyprland.rounding')));
     css('corner', Math.log2(get('hyprland.rounding_power')));

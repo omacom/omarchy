@@ -197,7 +197,7 @@ function listThemes() {
         modes: Object.fromEntries(Object.entries(modes).map(([name, { palette, settings }]) => {
           const wallpapers = listWallpapers(slug, name);
           const available = candidates.filter(candidate => !wallpapers.some(image => samePicture(slug, candidate, image)));
-          return [name, { palette, settings, wallpapers, candidates: available }];
+          return [name, { palette, settings, bar: previewBar(settings, palette), wallpapers, candidates: available }];
         })),
         applied: appliedMode(slug),
         undoDepth: undoStacks.get(slug)?.length || 0,
@@ -453,13 +453,28 @@ const findWallpaper = (slug, name, picked) => (picked
   ? Object.keys(readTheme(slug).modes).flatMap(mode => listWallpapers(slug, mode))
   : listImages(wallpaperDir(slug, false))).find(i => i.name === name);
 
+// Draw and sample the same strip of the 1280 by 720 preview.
+function previewBar(settings, palette) {
+  const { bar = {}, shell = {} } = settings;
+  const position = ['left', 'right', 'bottom'].includes(bar.position) ? bar.position : 'top';
+  const vertical = position === 'left' || position === 'right';
+  const style = shell.bar || {};
+  const positive = (n, fallback) => Number.isFinite(n) && n > 0 ? n : fallback;
+  const scale = style.scale_with_font === false ? 1 : positive(shell.font?.base_size, 12) / 12;
+  const size = vertical ? positive(style.size_vertical, 28) : positive(style.size_horizontal, 26);
+  const color = typeof style.text === 'string' ? palette[style.text] ?? style.text : '';
+  const hex = String(color).match(/^(?:#|rgba?\()([0-9a-f]{6}(?:[0-9a-f]{2})?)\)?$/i)?.[1];
+  return { position, size: Math.min(vertical ? 1280 : 720, Math.max(1, Math.round(size * scale))), text: hex ? '#' + hex : palette.foreground };
+}
+
 // The shell's own choice of bar text over a wallpaper: a color, or "mist" for
 // the theme's text on a faint background.
 function barText(slug, mode, name, picked) {
   if (!findWallpaper(slug, name, picked)) throw new Error(`No wallpaper ${name}`);
-  const { foreground, background } = readTheme(slug).modes[mode].palette;
+  const { palette, settings } = readTheme(slug).modes[mode];
+  const { position, size, text } = previewBar(settings, palette);
   return new Promise(resolve => {
-    execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), ['top', '26', foreground, background,
+    execFile(path.join(OMARCHY_BIN, 'omarchy-bar-text-color'), [position, String(size), text?.slice(0, 7), palette.background,
       '--background', path.join(wallpaperDir(slug, picked), name), '--screen', '1280x720', '--spans', '0-0.12,0.42-0.58,0.88-1'],
     { timeout: 10000 }, (_err, stdout) => resolve(String(stdout).trim()));
   });
