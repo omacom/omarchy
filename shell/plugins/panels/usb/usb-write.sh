@@ -177,11 +177,15 @@ done < <(lsblk -rno KNAME,TYPE "$device" 2>/dev/null | awk '$2 == "crypt" { prin
 # Build the set of devices on this drive for the over-mount check below. Use
 # PATH so a mapper child appears as /dev/mapper/luks-<uuid>, matching the
 # source findmnt reports for a filesystem mounted through that mapping.
+# Canonicalize every entry with readlink -f: a device-mapper node has two
+# spellings, /dev/mapper/<name> and /dev/dm-N, and mountinfo records
+# whichever the mounter passed, so both sides of the comparison below are
+# reduced to the same node first.
 declare -A drive_devices=()
-drive_devices["$device"]=1
+drive_devices["$(readlink -f "$device")"]=1
 while IFS= read -r path; do
   [[ -n $path ]] || continue
-  drive_devices["$path"]=1
+  drive_devices["$(readlink -f "$path")"]=1
 done < <(lsblk -rno PATH "$device" | tail -n +2)
 
 # Unmount everything on the drive. A busy mount refuses the write rather
@@ -197,10 +201,30 @@ for entry in "${mounts[@]}"; do
   mp=${entry#*$'\t'}
   [[ -z ${mount_seen["$mp"]+x} ]] || continue
   mount_seen["$mp"]=1
-  top_source=$(findmnt -no SOURCE --mountpoint "$mp" 2>/dev/null || echo "")
+  # findmnt lists every filesystem stacked on the mountpoint, bottom first,
+  # so the last line is the topmost mount — the one umount would remove. An
+  # automount keeps its autofs trigger (source "systemd-1") stacked below the
+  # real filesystem; taking the whole listing as one name would match no
+  # drive device and refuse a mount that belongs to this drive.
+  # bin/omarchy-boot-partitions reads the same stack the same way. An
+  # unrelated filesystem on top still matches no drive device and refuses.
+  top_source=$(findmnt -no SOURCE --mountpoint "$mp" 2>/dev/null | tail -n 1 || true)
+  # An empty result means nothing is mounted at the mountpoint anymore (it
+  # vanished between the lsblk listing and this check): there is nothing to
+  # unmount, and the still-mounted re-check below catches anything that
+  # remains. An empty key would also be an illegal associative-array
+  # subscript, so do not look it up.
+  [[ -n $top_source ]] || continue
   # Strip a btrfs subvolume suffix ([/@], [/home], ...) so the source matches
   # the plain device path lsblk reports for the same filesystem.
   top_source=${top_source%%\[*}
+  # Reduce a device source to the canonical node drive_devices holds (see
+  # above): findmnt reports whichever spelling the mounter passed. A source
+  # that is not a device node (an autofs trigger, say) is left as it is and
+  # simply matches nothing.
+  if [[ $top_source == /dev/* ]]; then
+    top_source=$(readlink -f "$top_source" 2>/dev/null || echo "$top_source")
+  fi
   if [[ -z ${drive_devices["$top_source"]+x} ]]; then
     echo "FAIL busy-mount $mp"
     exit 1
