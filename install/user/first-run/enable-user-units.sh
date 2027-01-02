@@ -17,6 +17,7 @@ omarchy-input-method configure --defaults || echo "Input method defaults deferre
 # stall the user manager during first-login startup.
 units=(
   bt-agent.service
+  mpris-proxy.service
   owed.service
   omarchy-recover-internal-monitor.service
   omarchy-sleep-lock.service
