@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle the cursor crossing to another display along a whole edge, not only where the two touch
+# omarchy:args=[toggle|on|off]
+# omarchy:examples=omarchy toggle whole edge crossing | omarchy toggle whole edge crossing on | omarchy toggle whole edge crossing off
+
+omarchy-toggle whole-edge-crossing "${1:-toggle}" || exit
+omarchy-shell -q omarchy.cursor-crossing refresh
+
+if omarchy-toggle-enabled whole-edge-crossing; then
+  omarchy-notification-send -u low -g 󰍹 "$(omarchy-i18n monitor.wholeEdgeCrossing)"
+else
+  omarchy-notification-send -u low -g 󰍹 "$(omarchy-i18n monitor.sharedEdgeCrossing)"
+fi

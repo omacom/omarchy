@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.cursor-crossing",
+  "name": "Cursor Crossing",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Lets the cursor cross to another display along a whole edge, not only where the two touch.",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Service.qml"
+  }
+}

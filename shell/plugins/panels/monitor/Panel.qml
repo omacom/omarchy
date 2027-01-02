@@ -55,6 +55,8 @@ Panel {
   //                  faster than 60Hz.
   //   "mirror"     - Mirror or Extend, when there's a built-in display and an
   //                  external one to mirror it on.
+  //   "crossing"   - where the cursor crosses from one display to the next:
+  //                  Shared edge or Whole edge.
   //   "layout"     - the arrangement of the displays; ctrl+h/j/k/l places
   //                  the shown one left of, below, above or right of the rest.
   // Every section is one row: j/k steps between them, h/l moves a slider or
@@ -183,6 +185,12 @@ Panel {
   readonly property bool mirrorAvailable: internalEnabled && externalMonitor !== "" && (!mirrorEnabled || mirrorManaged || pendingMirror !== "")
   readonly property var mirrorModes: ["mirror", "extend"]
 
+  // Whether the cursor crosses anywhere along an edge with a display past it,
+  // or only where the two touch.
+  readonly property var crossingService: bar?.shell?.firstPartyServiceFor("omarchy.cursor-crossing") ?? null
+  readonly property bool crossingAvailable: layoutMovable && crossingService !== null
+  readonly property bool wholeEdge: crossingService !== null && crossingService.wholeEdge
+
   function displayGlyph(entry) {
     return entry && entry.builtIn ? "󰌢" : "󰍹"
   }
@@ -240,6 +248,7 @@ Panel {
     if (current && current.resolutions.length > 0) list.push("resolution")
     if (current && current.refreshes.length > 0) list.push("refresh")
     if (mirrorAvailable) list.push("mirror")
+    if (crossingAvailable) list.push("crossing")
     if (layoutMovable) list.push("layout")
     return list
   }
@@ -251,6 +260,7 @@ Panel {
     if (section === "refresh") return current ? current.refreshes.length : 0
     if (section === "mirror") return mirrorModes.length
     if (section === "layout") return 1
+    if (section === "crossing") return 2
     return 0  // sliders: only the sentinel at -1
   }
 
@@ -259,6 +269,7 @@ Panel {
     if (section === "displays") return Math.max(0, currentIndex)
     // The other choice, so arriving shows as it turns bold, and Enter switches.
     if (section === "mirror") return mirrorEnabled ? 1 : 0
+    if (section === "crossing") return wholeEdge ? 0 : 1
     return 0
   }
 
@@ -293,7 +304,7 @@ Panel {
       var next = Math.max(0, Math.min(segments.length - 1, currentIndex + delta))
       selectDisplay(segments[next].name)
       selectedIndex = next
-    } else if (focusSection === "scale" || focusSection === "resolution" || focusSection === "refresh" || focusSection === "mirror") {
+    } else if (focusSection === "scale" || focusSection === "resolution" || focusSection === "refresh" || focusSection === "mirror" || focusSection === "crossing") {
       selectedIndex = Math.max(0, Math.min(sectionCount(focusSection) - 1, selectedIndex + delta))
     }
   }
@@ -301,6 +312,10 @@ Panel {
   function activateCursor() {
     if (focusSection === "mirror" && selectedIndex >= 0 && selectedIndex < mirrorModes.length) {
       setMirror(mirrorModes[selectedIndex] === "mirror")
+      return
+    }
+    if (focusSection === "crossing") {
+      crossingService.setWholeEdge(selectedIndex === 1)
       return
     }
     if (!current) return
@@ -1349,8 +1364,64 @@ Panel {
                 anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
 
-                MirrorLink { mode: "mirror"; modeIndex: 0 }
-                MirrorLink { mode: "extend"; modeIndex: 1 }
+                // Mirror shows the built-in display's picture on the external
+                // one too; Extend puts each display beside the others.
+                ChoiceLink {
+                  section: "mirror"
+                  choiceIndex: 0
+                  current: root.mirrorEnabled
+                  text: Commons.I18n.t("monitor.mirror")
+                  onChosen: root.setMirror(true)
+                }
+                ChoiceLink {
+                  section: "mirror"
+                  choiceIndex: 1
+                  current: !root.mirrorEnabled
+                  text: Commons.I18n.t("monitor.extend")
+                  onChosen: root.setMirror(false)
+                }
+              }
+            }
+
+            Item {
+              visible: root.crossingAvailable
+              width: parent.width
+              implicitHeight: Math.max(crossingHeader.implicitHeight, crossingRow.implicitHeight)
+
+              PanelSectionHeader {
+                id: crossingHeader
+                text: Commons.I18n.t("monitor.cursorCrossing")
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                horizontalAlignment: Text.AlignLeft
+                elide: Text.ElideRight
+                anchors.left: parent.left
+                anchors.right: crossingRow.left
+                anchors.rightMargin: Style.space(14)
+                anchors.verticalCenter: parent.verticalCenter
+              }
+
+              Row {
+                id: crossingRow
+                spacing: Style.space(14)
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(6)
+                anchors.verticalCenter: parent.verticalCenter
+
+                ChoiceLink {
+                  section: "crossing"
+                  choiceIndex: 0
+                  current: !root.wholeEdge
+                  text: Commons.I18n.t("monitor.sharedEdge")
+                  onChosen: root.crossingService.setWholeEdge(false)
+                }
+                ChoiceLink {
+                  section: "crossing"
+                  choiceIndex: 1
+                  current: root.wholeEdge
+                  text: Commons.I18n.t("monitor.wholeEdge")
+                  onChosen: root.crossingService.setWholeEdge(true)
+                }
               }
             }
 
@@ -1528,21 +1599,20 @@ Panel {
     onHovered: function(isHovered) { if (isHovered) root.pointAt("refresh", refreshPill.refreshIndex) }
   }
 
-  // Extend puts each display beside the others; Mirror shows the built-in
-  // display's picture on the external one too. Plain text like the agents
-  // panel's Autoswitch: the current choice in bold accent, the other dim
-  // until hovered or picked, when it turns bold. The current one, already
-  // bold, takes a soft underline when picked.
-  component MirrorLink: Text {
-    id: mirrorLink
-    property string mode: ""
-    property int modeIndex: 0
-    readonly property bool current: root.mirrorEnabled === (mode === "mirror")
-    readonly property bool picked: root.cursorActive && root.focusSection === "mirror" && root.selectedIndex === modeIndex
+  // One of the choices beside a header. Plain text like the agents panel's
+  // Autoswitch: the current choice in bold accent, the other dim until hovered
+  // or picked, when it turns bold. The current one, already bold, takes a soft
+  // underline when picked.
+  component ChoiceLink: Text {
+    id: choiceLink
+    required property string section
+    required property int choiceIndex
+    required property bool current
+    signal chosen()
+    readonly property bool picked: root.cursorActive && root.focusSection === section && root.selectedIndex === choiceIndex
     readonly property bool hot: linkMouse.containsMouse || picked
-    onPickedChanged: if (picked) root.ensureCursorVisible(mirrorLink)
+    onPickedChanged: if (picked) root.ensureCursorVisible(choiceLink)
 
-    text: mode === "mirror" ? Commons.I18n.t("monitor.mirror") : Commons.I18n.t("monitor.extend")
     textFormat: Text.PlainText
     color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
     font.family: root.bar.fontFamily
@@ -1556,8 +1626,8 @@ Panel {
       anchors.margins: -Style.space(4)
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: root.setMirror(mirrorLink.mode === "mirror")
-      onContainsMouseChanged: if (containsMouse) root.pointAt("mirror", mirrorLink.modeIndex)
+      onClicked: choiceLink.chosen()
+      onContainsMouseChanged: if (containsMouse) root.pointAt(choiceLink.section, choiceLink.choiceIndex)
     }
   }
 

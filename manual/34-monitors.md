@@ -71,6 +71,8 @@ The arrow keys work across monitors that share an edge in your layout. Screens t
 | `Ctrl + Alt + Tab` / `Ctrl + Alt + Shift + Tab` | Moves focus to the next or previous monitor, whatever the layout |
 | `Super + 1-0`, `Super + Tab`, `Super + Scroll Wheel` | Stay on the monitor you're on |
 
+The cursor crosses from one screen to the next where the two touch. When one is bigger, part of its edge has nothing beside it, and the cursor stops there: from the top right corner of a big monitor, for example, you can't reach a laptop screen that sits lower down. Pick _Whole edge_ under _Cursor Crossing_ in the display panel, or run `omarchy toggle whole edge crossing`, and it crosses anywhere along that edge, to the nearest point of the other screen.
+
 ### Workspaces on each monitor
 
 Every monitor has workspaces 1 through 10 of its own, so `Super + 1` always means the first workspace of the monitor you're on.
