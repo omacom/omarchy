@@ -184,6 +184,8 @@ function adoptNewTurn(createdSlug) {
   let adopted = false;
   const turn = activeTurns.get('__new__');
   if (turn) {
+    // The name can have belonged to an earlier installation.
+    sessions.delete(createdSlug);
     activeTurns.delete('__new__');
     turn.key = createdSlug;
     activeTurns.set(createdSlug, turn);

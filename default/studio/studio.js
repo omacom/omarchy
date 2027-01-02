@@ -535,9 +535,22 @@
   }
 
   function adoptNewChat(created) {
-    if (!created || !chats.has('__new__')) return;
-    if (!chats.has(created)) chats.set(created, chats.get('__new__'));
+    const chat = chats.get('__new__');
+    if (!created || !chat) return;
+    if (chat.running || !chats.has(created)) chats.set(created, chat);
     chats.delete('__new__');
+  }
+
+  // The provisional preview can disappear before or after the choice appears.
+  function recoverQueue() {
+    const pending = chats.get('__new__');
+    if (pending?.running || pending?.messages.length || pending?.queue.length) return;
+    for (const [key, chat] of chats) {
+      if (key === '__new__' || !chat.choices || studio.find(key)) continue;
+      chats.delete(key);
+      chats.set('__new__', chat);
+      return;
+    }
   }
 
   // The deck's controls, for the item on the stage.
@@ -671,11 +684,7 @@
       chat.status = '';
       if (ev.choices && chat.queue.length) {
         chat.choices = ev.choices;
-        // The provisional preview can disappear before the turn ends.
-        if (!studio.find(ev[studio.kind]) && !chats.get('__new__')?.messages.length) {
-          chats.delete(ev[studio.kind]);
-          chats.set('__new__', chat);
-        }
+        recoverQueue();
       }
       if (chat.currentTurn) {
         chat.currentTurn.running = false;
@@ -699,7 +708,7 @@
       finishTurn(chat, 'done', ev.durationMs);
       if (chat.currentTurn && ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
       chat.currentTurn = null;
-      if (!ev.stopped && !chat.choices && chat.queue.length) {
+      if (!ev.stopped && !chat.choices && !chat.paused && chat.queue.length) {
         const next = chat.queue.shift();
         if (ev[studio.kind] === activeItem) { studio.update(); renderChat(); }
         dispatchPrompt(ev[studio.kind], next);
@@ -755,6 +764,7 @@
         chats.delete(activeItem);
       }
     }
+    chatOf(slug).paused = true;
     studio.open(slug);
   });
   $('queue-list').addEventListener('click', e => {
@@ -763,6 +773,7 @@
     if (run) {
       const chat = chatOf(activeItem);
       if (chat.running || chat.choices) return;
+      chat.paused = false;
       const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
       renderQueue();
       if (entry) dispatchPrompt(activeItem, entry);
@@ -772,7 +783,10 @@
     if (!rm) return;
     const chat = chatOf(activeItem);
     chat.queue.splice(Number(rm.dataset.unqueue), 1);
-    if (!chat.queue.length) chat.choices = null;
+    if (!chat.queue.length) {
+      chat.choices = null;
+      chat.paused = false;
+    }
     updateDeck();
   });
 

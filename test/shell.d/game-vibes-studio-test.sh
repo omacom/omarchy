@@ -38,6 +38,29 @@ listeners.keydown({ code: 'KeyJ', key: 'j', repeat: true, preventDefault() {} })
 assert.equal(cardsInput.isHeld('deal'), true, 'A layout change during auto-repeat must preserve the held binding');
 listeners.keyup({ code: 'KeyJ' });  // Studio releases held keys by code on blur.
 assert.equal(cardsInput.isHeld('deal'), false);
+
+// Choosing a game moves the queue. Finishing a separate request must not start it.
+const shared = fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8');
+const events = shared.slice(shared.indexOf('function handleStudioEvent('), shared.indexOf('// ---- Deck wiring'));
+const controls = shared.slice(shared.indexOf("$('queue-list').addEventListener"), shared.indexOf("$('studio-view').addEventListener"));
+const chats = new Map([
+  ['first', { choices: ['first', 'second'], queue: [{ text: 'More stars' }] }],
+  ['second', { messages: [{}], queue: [] }],
+]);
+const handlers = {}, sent = [];
+const deck = {
+  activeItem: 'first', chats, chatOf: key => chats.get(key),
+  studio: { kind: 'game', find: key => chats.has(key), open: key => { deck.activeItem = key; }, update() {} },
+  $: () => ({ addEventListener(type, fn) { handlers[type] = fn; } }),
+  renderChat() {}, renderQueue() {}, dispatchPrompt: (key, item) => sent.push([key, item.text]),
+};
+const receive = vm.runInNewContext(events + controls + '\nhandleStudioEvent', deck);
+handlers.change({ target: { value: 'second' } });
+receive({ type: 'agent:done', game: 'second' });
+assert.deepEqual(sent, [], 'the queue waits for Send queued prompt');
+handlers.click({ target: { closest: () => ({ dataset: { runQueue: '0' } }) } });
+assert.deepEqual(sent, [['second', 'More stars']]);
+
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'vibes-test-home-'));
 const tmpState = path.join(tmpHome, '.local', 'state');
 fs.mkdirSync(path.join(tmpState, 'omarchy', 'agent-local'), { recursive: true });
