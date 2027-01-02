@@ -88,6 +88,36 @@ function nodeProps(node) {
   return node && node.ready && node.properties ? node.properties : {}
 }
 
+// Quickshell versions expose PwNode.type as the media class, the enum name, or
+// the numeric PwNodeType flags (Audio = 1, Source = 8), and current builds
+// hand QML the numeric form. A typed audio source is Audio + Source either way.
+function isAudioSourceType(type) {
+  if (typeof type === "number") return (type & 9) === 9
+  var mediaClass = String(type || "")
+  return mediaClass.indexOf("Audio/Source") !== -1
+    || mediaClass.indexOf("AudioSource") !== -1
+}
+
+// WirePlumber exposes a Bluetooth headset microphone as an Audio/Source
+// loopback with bluez5.loopback set and stream.is-live. Quickshell marks that
+// loopback as a stream, so candidateSources would drop it even though it is
+// the headset's input.
+function isBluetoothLoopbackSource(node) {
+  if (!node) return false
+  if (!isAudioSourceType(node.type)) return false
+  var loopback = nodeProps(node)["bluez5.loopback"]
+  return loopback === true || loopback === "true"
+}
+
+// Whether a node belongs in the audio panel's input list. Live Bluetooth
+// loopbacks are Audio/Source streams and must stay listable; other streams
+// are not devices.
+function isSourceCandidate(node, sourceAvailability) {
+  if (!node || node.isSink) return false
+  if (node.isStream && !isBluetoothLoopbackSource(node)) return false
+  return isAudioSource(node) || isUntypedSource(node, sourceAvailability)
+}
+
 // tr as in outputVolumeName; only the fallback for a nameless device is UI copy.
 function nodeLabel(node, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
@@ -332,6 +362,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     isPlaybackStream: isPlaybackStream,
     isAudioSource: isAudioSource,
+    isBluetoothLoopbackSource: isBluetoothLoopbackSource,
+    isSourceCandidate: isSourceCandidate,
     nodeRow: nodeRow,
     rowSnapshot: rowSnapshot,
     outputVolumeName: outputVolumeName,
