@@ -1967,9 +1967,14 @@ Panel {
 
       // Align the selected row itself (not just the list) into the card
       // viewport: the inner ListView scrolls within its own taller
-      // viewport, which can leave the row below the card's edge.
-      function revealSelectedRow() {
-        if (Date.now() - root.lastKeyboardNavMs > 1000) return
+      // viewport, which can leave the row below the card's edge. Selection
+      // reveals follow the keyboard only (hover must never move the click
+      // target); expansion reveals are forced — opening options/passphrase
+      // by mouse or keyboard should always bring the controls into view.
+      function revealSelectedRow() { revealSelectedRowMode(false) }
+      function revealExpandedRow() { revealSelectedRowMode(true) }
+      function revealSelectedRowMode(force) {
+        if (!force && Date.now() - root.lastKeyboardNavMs > 1000) return
         Qt.callLater(function() {
           if (panelFlick.contentHeight <= panelFlick.height) return
           var item = networkList.itemAtIndex(root.selectedIndex)
@@ -1996,8 +2001,8 @@ Panel {
         target: root
         function onFocusSectionChanged() { keyCatcher.revealSection(root.focusSection) }
         function onSelectedIndexChanged() { if (root.focusSection === "wifi") keyCatcher.revealSelectedRow() }
-        function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealSelectedRow() }
-        function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealSelectedRow() }
+        function onOptionsSsidChanged() { if (root.optionsSsid !== "") keyCatcher.revealExpandedRow() }
+        function onPasswordSsidChanged() { if (root.passwordSsid !== "") keyCatcher.revealExpandedRow() }
       }
 
       // Expanding a row grows the column after those signals fired; reveal
@@ -2005,7 +2010,7 @@ Panel {
       Connections {
         target: column
         function onImplicitHeightChanged() {
-          if (root.optionsSsid !== "" || root.passwordSsid !== "") keyCatcher.revealSelectedRow()
+          if (root.optionsSsid !== "" || root.passwordSsid !== "") keyCatcher.revealExpandedRow()
         }
       }
 
