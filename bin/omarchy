@@ -842,20 +842,24 @@ sorted_keys() {
 }
 
 fallback_group_for_key() {
-  local key="$1"
+  local -n fallback_group_ref="$1"
+  local key="$2"
   local fallback="${COMMAND_FALLBACK_ROUTE[$key]#omarchy }"
 
-  printf '%s' "${fallback%% *}"
+  fallback_group_ref="${fallback%% *}"
 }
 
 command_route_for_group() {
-  local key="$1"
-  local group="$2"
+  local -n group_route_ref="$1"
+  local key="$2"
+  local group="$3"
+  local _fallback_group=""
 
-  if [[ $(fallback_group_for_key "$key") == "$group" && ${COMMAND_GROUP[$key]} != "$group" ]]; then
-    printf '%s' "${COMMAND_FALLBACK_ROUTE[$key]}"
+  fallback_group_for_key _fallback_group "$key"
+  if [[ $_fallback_group == "$group" && ${COMMAND_GROUP[$key]} != "$group" ]]; then
+    group_route_ref="${COMMAND_FALLBACK_ROUTE[$key]}"
   else
-    printf '%s' "${COMMAND_ROUTE[$key]}"
+    group_route_ref="${COMMAND_ROUTE[$key]}"
   fi
 }
 
@@ -891,12 +895,12 @@ sorted_group_keys() {
       continue
     fi
 
-    fallback_group=$(fallback_group_for_key "$key")
+    fallback_group_for_key fallback_group "$key"
     if [[ ${COMMAND_GROUP[$key]} != "$group" && $fallback_group != "$group" ]]; then
       continue
     fi
 
-    route=$(command_route_for_group "$key" "$group")
+    command_route_for_group route "$key" "$group"
     printf '%s\t%s\n' "$route" "$key"
   done | sort -u | cut -f2-
 }
@@ -1226,6 +1230,7 @@ show_group_help() {
   local group="$1"
   local include_all="${2:-false}"
   local key=""
+  local route=""
   local rows=""
   local title="${GROUP_DESCRIPTIONS[$group]}"
 
@@ -1237,7 +1242,8 @@ show_group_help() {
 
   while IFS= read -r key; do
     [[ -n $key ]] || continue
-    append_command_rows rows "$key" "$(command_route_for_group "$key" "$group")"
+    command_route_for_group route "$key" "$group"
+    append_command_rows rows "$key" "$route"
   done < <(sorted_group_keys "$group" "$include_all")
 
   if [[ -n $rows ]]; then
@@ -1270,13 +1276,15 @@ show_related_commands() {
   local key="$1"
   local group="${COMMAND_GROUP[$key]}"
   local child_key=""
+  local route=""
   local rows=""
 
   [[ -z ${COMMAND_NAME[$key]} ]] || return
 
   while IFS= read -r child_key; do
     [[ -n $child_key && $child_key != "$key" ]] || continue
-    append_command_rows rows "$child_key" "$(command_route_for_group "$child_key" "$group")"
+    command_route_for_group route "$child_key" "$group"
+    append_command_rows rows "$child_key" "$route"
   done < <(sorted_group_keys "$group" false)
 
   if [[ -n $rows ]]; then
