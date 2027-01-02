@@ -75,18 +75,13 @@ valid_plugin_id "$id" || fail "invalid plugin id '$id'"
 target="$PLUGINS_DIR/$id"
 [[ -e $target || -L $target ]] || fail "plugin '$id' is not installed"
 
-was_enabled=""
+# Use the shell's view of the clone. A broken edit to manifest.json should
+# never prevent moving the plugin to its backup.
 shell_plugins=$(omarchy-shell shell listPlugins)
-if [[ -n $shell_plugins ]]; then
-  was_enabled=$(jq -r --arg id "$id" '
-    .[] | select(.id == $id) | .enabled
-  ' <<<"$shell_plugins")
-fi
-
-cloned_from=""
-if [[ -f $target/manifest.json ]]; then
-  cloned_from=$(jq -r '.omarchy.clonedFrom // empty' "$target/manifest.json")
-fi
+plugin_info=$(jq -r --arg id "$id" '
+  .[] | select(.id == $id) | [.enabled, .clonedFrom] | @tsv
+' <<<"$shell_plugins")
+IFS=$'\t' read -r was_enabled cloned_from <<<"$plugin_info"
 
 if [[ -L $target ]]; then
   confirm "$(omarchy-i18n plugin.confirmUnlink "$id" "$(readlink "$target")")" || fail "aborted"

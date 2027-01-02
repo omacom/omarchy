@@ -22,7 +22,7 @@ elif [[ $* == *"listPlugins"* ]]; then
     printf '[]\n'
   else
     find "$HOME/.config/omarchy/plugins" -mindepth 2 -maxdepth 2 -name manifest.json -print0 |
-      xargs -0 -r jq -s 'map({id: .id, enabled: true})'
+      xargs -0 -r jq -s 'map({id: .id, enabled: true, clonedFrom: .omarchy.clonedFrom})'
   fi
 elif [[ $* == *"setPluginEnabled"* ]]; then
   printf 'omarchy-shell %s\n' "$*" >>"$FAKE_CALLS"
@@ -121,13 +121,23 @@ grep -q 'Restored omarchy.menu.' <<<"$remove_output" ||
 pass "removing an enabled clone goes through plugin disable and reports its source"
 
 require_command script
-mkdir -p "$TMPDIR/empty-home/.config/omarchy/plugins"
+plugins="$TMPDIR/empty-home/.config/omarchy/plugins"
+mkdir -p "$plugins"
 status=0
 remove_output=$(HOME="$TMPDIR/empty-home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   script -qec omarchy-plugin-remove /dev/null 2>&1) || status=$?
 (( status == 1 )) && [[ $remove_output == *"no plugins installed"* ]] ||
   fail "remove with no plugins left says so instead of opening an empty picker" "$remove_output"
 pass "remove with no plugins left says so instead of opening an empty picker"
+
+mkdir "$plugins/tester.clock"
+echo '{"id":' >"$plugins/tester.clock/manifest.json"
+remove_output=$(HOME="$TMPDIR/empty-home" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" FAKE_NO_DISCOVERY=1 FAKE_CALLS="$CALLS" \
+  omarchy-plugin-remove tester.clock --yes) || fail "a broken manifest blocks removal"
+[[ ! -e $plugins/tester.clock && $remove_output != *"Restored "* ]] &&
+  grep -Fxq '{"id":' "$plugins"/.tester.clock.bak.*/manifest.json ||
+  fail "removing an undiscovered clone should back it up without claiming restoration"
+pass "remove backs up a clone even when a broken manifest prevents discovery"
 
 clone_plugin omarchy.active-window >/dev/null
 active_window="$TMPDIR/home/.config/omarchy/plugins/tester.active-window"
