@@ -137,6 +137,7 @@
 #looks :is(input, select) { cursor: pointer; }
 #looks output { color: var(--ink); }
 #looks select { grid-column: 1 / 3; font: inherit; color: var(--ink); border: 0; padding: 2px 8px; }
+.locked #looks select { opacity: 1; }
 #looks input { appearance: none; background: var(--plate); box-shadow: inset 0 0 0 1px var(--border-hi); }
 #looks input[type="range"] { grid-column: 1 / 3; width: 100%; height: 6px; margin: 6px 0; }
 #looks input[type="range"]::-webkit-slider-thumb { appearance: none; width: 10px; height: 18px; border-radius: 2px; background: var(--accent); }
@@ -671,6 +672,7 @@
 
   function update() {
     const theme = findTheme(activeItem);
+    const stage = $('theme-stage');
     const running = Boolean(activeItem && chatOf(activeItem).running);
     if (theme && !theme.modes[shownMode]) shownMode = theme.mode;
     const applied = theme?.applied === shownMode;
@@ -683,8 +685,8 @@
     $('new-stage').classList.toggle('hidden', Boolean(theme));
     $('new-card').classList.toggle('hidden', running);
     $('new-wait').classList.toggle('hidden', !running);
-    $('theme-stage').classList.toggle('hidden', !theme);
-    $('theme-stage').classList.toggle('locked', running);
+    stage.classList.toggle('hidden', !theme);
+    stage.classList.toggle('locked', running);
     colorsHint();
     $('composer-path').textContent = `~/.config/omarchy/themes/${theme ? activeItem : '<new>'}`;
     if (theme) {
@@ -696,6 +698,8 @@
       renderElements(theme, view);
       renderWallpapers(view);
       renderProblems();
+      for (const control of stage.querySelectorAll('[data-color], [data-look], [data-do]')) control.disabled = running;
+      for (const button of stage.querySelectorAll('[data-ask], #btn-fix')) button.disabled = running || !AGENTS.length;
     }
     updateDeck();
   }
@@ -722,12 +726,17 @@
     } else if (ev.type === 'reload') {
       if (ev.theme === activeItem) checkSoon();
     } else if (ev.type === 'open') {
+      const hadAgent = AGENTS.length > 0;
       THEMES = ev.themes;
       AGENTS = ev.agents;
       modelsByAgent.clear();
       populateAgentSelect();
       applyRequestedTarget(ev.agent, ev.model);
       if (ev.newTheme || ev.theme) openTheme(ev.newTheme ? '__new__' : ev.theme);
+      else if (hadAgent !== (AGENTS.length > 0)) {
+        update();
+        renderChat({ preserveScroll: true });
+      }
     } else {
       handleStudioEvent(ev);
       if ((ev.type === 'agent:done' || ev.type === 'agent:error') && ev.theme === activeItem) checkSoon();
