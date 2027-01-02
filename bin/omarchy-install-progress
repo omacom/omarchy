@@ -246,7 +246,7 @@ def main() -> int:
     # In a scope of its own, so it outlives the shell that started it.
     if not foreground:
         self_path = os.path.abspath(sys.argv[0])
-        launch = ["setsid", "omarchy-launch-app", "-p", "OOMPolicy=continue", "--", self_path, "--foreground", *original]
+        launch = ["setsid", "omarchy-launch-app", "-p", "OOMPolicy=continue", "--", self_path, "--foreground", *sys.argv[1:]]
         os.execvp(launch[0], launch)
 
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "install"

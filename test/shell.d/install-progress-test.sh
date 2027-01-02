@@ -159,6 +159,16 @@ grep -q 'install.failed Quiet' "$TEST_LOG" && ! grep -q -- '--quiet' "$TEST_LOG"
   fail "a quiet install still reports failing, and Try again reports success" "$(<"$TEST_LOG")"
 pass "a quiet install only speaks up when it fails"
 
+# Run the detached worker inline, skipping the launcher and its scope arguments.
+printf '#!/bin/bash\nshift 4\nexec "$@"\n' >"$tmp/bin/setsid"
+chmod +x "$tmp/bin/setsid"
+: >"$TEST_LOG"
+rm -f "$TEST_LOG.dismissed"
+SSH_CONNECTION= XDG_RUNTIME_DIR="$tmp" "$ROOT/bin/omarchy-install-progress" --quiet Quiet true
+[[ -s $TEST_LOG.dismissed ]] && ! grep -q 'install.ready' "$TEST_LOG" ||
+  fail "detaching preserves quiet mode" "$(<"$TEST_LOG")"
+rm "$tmp/bin/setsid"
+
 : >"$TEST_LOG"
 echo one >"$TEST_LOG.server"
 "$ROOT/bin/omarchy-install-progress" --foreground Font bash -c 'wait-for-log one "$TEST_LOG.read" && echo two >"$TEST_LOG.server"'
