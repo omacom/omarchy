@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# This hook is called after the power profile changes, with the profile name in
+# $1 (power-saver, balanced, or performance) and the power source in $2 (ac or
+# battery). To put it into use, remove .sample from this file name.
+
+# Example: Notify when the power profile changes.
+# omarchy-notification-send -u low "Power profile" "Switched to $1 ($2)"

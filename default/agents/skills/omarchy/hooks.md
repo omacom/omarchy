@@ -15,6 +15,7 @@ file first, if one exists.
 ├── font-set.d/             # After font change (font name in $1)
 ├── post-boot.d/            # After the desktop starts
 ├── post-update.d/          # Late in `omarchy update`, after packages, migrations and service restarts
+├── powerprofile-set.d/     # After power profile change (profile in $1, ac|battery in $2)
 ├── pre-refresh-pacman.d/   # After `omarchy refresh pacman` re-syncs the package config, before it updates packages
 └── theme-set.d/            # After theme change (theme slug in $1)
 ```
