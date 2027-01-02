@@ -212,6 +212,17 @@ done
 
 pass "a theme name cannot climb out of the themes directory on the way to rm"
 
+themes="$test_tmp/home/.config/omarchy/themes"
+mkdir "$themes/.cool.XYZ123"
+ln -s cool "$themes/linked-theme"
+ln -s missing "$themes/broken-link"
+ln -s "$canary" "$themes/file-link"
+folders=$(HOME="$test_tmp/home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-list" --folders)
+grep -Fxq linked-theme <<<"$folders" || fail "theme list keeps a link to a theme directory"
+if grep -Exq '\.cool\.XYZ123|broken-link|file-link' <<<"$folders"; then
+  fail "theme list skips staged downloads and links that aren't directories" "$folders"
+fi
+
 # The name omarchy-theme-list shows finds the folder, and the exact folder name the menu passes still does.
 mkdir -p "$test_tmp/home/.config/omarchy/themes/my-theme" "$test_tmp/home/.config/omarchy/themes/Walk Handmade Theme"
 remove_theme "My Theme" || fail "omarchy-theme-remove removes my-theme by its listed name" "$(cat "$test_tmp/out")"
@@ -229,7 +240,6 @@ pass "a theme is removed by the name omarchy-theme-list shows"
 
 # Removing the theme in use switches to the default, or to the bundled theme of the same name
 # when the folder was an overlay on one. Removing any other theme leaves the current one alone.
-themes="$test_tmp/home/.config/omarchy/themes"
 state="$test_tmp/home/.local/state/omarchy/current"
 mkdir -p "$themes/other-theme" "$themes/my-theme" "$themes/gruvbox" "$state"
 printf 'my-theme\n' >"$state/theme.name"
