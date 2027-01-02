@@ -674,6 +674,11 @@ print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.4
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
 JS
 
+font="$ROOT/default/fonts/omarchy/omarchy.ttf"
+OMARCHY_PATH= "$ROOT/bin/omarchy-dev-font" --font "$font" list >/dev/null ||
+  fail "omarchy dev font honors --font before the subcommand"
+pass "omarchy dev font honors --font before the subcommand"
+
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
 # (including UTF-8, tabs, dash-prefixed options, multi-select, and dimensions).
 select_tmp=$(mktemp -d)

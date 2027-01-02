@@ -613,7 +613,7 @@ def record_source(font_path, codepoint, label, location):
 
 def main():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument('--font', help='font to edit '
+    common.add_argument('--font', default=argparse.SUPPRESS, help='font to edit '
                         '(default: $OMARCHY_PATH/default/fonts/omarchy/omarchy.ttf)')
 
     p = argparse.ArgumentParser(prog='omarchy dev font', parents=[common],
@@ -628,7 +628,7 @@ def main():
     add.add_argument('--label', help='README label (default: the glyph name)')
     args = p.parse_args()
 
-    font = args.font or default_font()
+    font = getattr(args, 'font', None) or default_font()
     if not os.path.exists(font):
         sys.exit('no font at %s' % font)
 
