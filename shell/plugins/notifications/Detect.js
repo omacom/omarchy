@@ -75,17 +75,18 @@ function codes(text) {
   return out.slice(0, Security.MAX_CODES)
 }
 
-// Trailing punctuation belongs to the sentence, not the URL.
+// Skip sentence punctuation but keep balanced brackets and everything inside them.
 function bareUrl(text) {
-  var url = text.replace(/[.,;:!?)\]}'"]+$/, "")
-  // Keep closing parentheses that belong to the path, as in Mercury_(planet).
-  if (text[url.length] !== ")") return url
-  var open = (url.match(/\(/g) || []).length - (url.match(/\)/g) || []).length
-  while (open > 0 && text[url.length] === ")") {
-    url += ")"
-    open--
+  var pairs = { "(": ")", "[": "]", "{": "}" }
+  var closing = [], end = 0
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i]
+    if (pairs[ch]) closing.push(pairs[ch])
+    else if (ch === closing[closing.length - 1]) closing.pop()
+    else if (/[.,;:!?)\]}'"]/.test(ch)) continue
+    end = i + 1
   }
-  return url
+  return text.slice(0, end)
 }
 
 function links(text) {

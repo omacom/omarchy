@@ -85,9 +85,10 @@ for (const ending of ['.', '),', '?!']) {
 }
 assert.equal(M.render('https://example.com/a&amp;.'), '<a href="https://example.com/a&amp;">https://example.com/a&amp;</a>.')
 assert.equal(M.render('<a href="https://example.com/a.">Read.</a>'), '<a href="https://example.com/a.">Read.</a>')
-const articleUrl = 'https://example.com/Mercury_(planet)'
-assert.equal(D.scan('', '(' + articleUrl + ').').link, articleUrl)
-assert.equal(M.render('(' + articleUrl + ').'), '(<a href="' + articleUrl + '">' + articleUrl + '</a>).')
+for (const url of ['https://example.com/Mercury_(planet)', 'https://example.com/search?q=(hello!)', 'https://example.com/a[1]']) {
+  assert.equal(D.scan('', '(' + url + ').').link, url)
+  assert.equal(M.render('(' + url + ').'), '(<a href="' + url + '">' + url + '</a>).')
+}
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
