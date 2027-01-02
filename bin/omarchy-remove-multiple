@@ -27,15 +27,16 @@ selection=$(omarchy-menu-select "$(omarchy-i18n remove.multipleTitle)" "${option
 status=0
 
 # Removals that other selected rows depend on must run first: an AI CLI refuses
-# to uninstall while its user service still exists, and Laravel needs PHP's
-# runtime to remove its Composer package.
+# to uninstall while its user service still exists, Laravel needs PHP's
+# runtime to remove its Composer package, and Phoenix needs Elixir's runtime
+# to uninstall its Mix archive.
 first_pass=()
 second_pass=()
 while IFS= read -r display; do
   [[ -n $display ]] || continue
   key=${key_for_display[$display]:-}
   [[ -n $key ]] || continue
-  if [[ $key == *.service.* || $key == *.php.laravel ]]; then
+  if [[ $key == *.service.* || $key == *.php.laravel || $key == *.elixir.phoenix ]]; then
     first_pass+=("$display")
   else
     second_pass+=("$display")

@@ -91,15 +91,18 @@ cat >"$order/catalog.json" <<'JSON'
   {"key":"remove.ai.cli.claude","display":"Ai Cli — Claude Code","when":"true","action":"omarchy-remove-app Cli omarchy-remove-ai-cli claude"},
   {"key":"remove.ai.service.claude","display":"Ai Service — Claude Code","when":"true","action":"omarchy-remove-app Service omarchy-remove-ai-service claude"},
   {"key":"remove.development.php.php","display":"Development Php — PHP","when":"true","action":"omarchy-remove-app Php omarchy-remove-dev-env php"},
-  {"key":"remove.development.php.laravel","display":"Development Php — Laravel","when":"true","action":"omarchy-remove-app Laravel omarchy-remove-dev-env laravel"}
+  {"key":"remove.development.php.laravel","display":"Development Php — Laravel","when":"true","action":"omarchy-remove-app Laravel omarchy-remove-dev-env laravel"},
+  {"key":"remove.development.elixir.elixir","display":"Development Elixir — Elixir","when":"true","action":"omarchy-remove-app Elixir omarchy-remove-dev-env elixir"},
+  {"key":"remove.development.elixir.phoenix","display":"Development Elixir — Phoenix","when":"true","action":"omarchy-remove-app Phoenix omarchy-remove-dev-env phoenix"}
 ]
 JSON
 
-# The picker returns checked rows in catalog order: the CLI before its service
-# and PHP before Laravel, the opposite of the order their removals require.
+# The picker returns checked rows in catalog order: the CLI before its service,
+# PHP before Laravel, and Elixir before Phoenix, the opposite of the order
+# their removals require.
 cat >"$order/omarchy-menu-select" <<'STUB'
 #!/bin/bash
-printf '["Ai Cli — Claude Code", "Ai Service — Claude Code", "Development Php — PHP", "Development Php — Laravel"]\n'
+printf '["Ai Cli — Claude Code", "Ai Service — Claude Code", "Development Php — PHP", "Development Php — Laravel", "Development Elixir — Elixir", "Development Elixir — Phoenix"]\n'
 STUB
 
 cat >"$order/omarchy-remove-app" <<STUB
@@ -112,13 +115,13 @@ chmod +x "$order/omarchy-menu-select" "$order/omarchy-remove-app"
 OMARCHY_REMOVE_CATALOG="$order/catalog.json" OMARCHY_PATH="$ROOT" PATH="$order:$tmp:$PATH" \
   "$ROOT/bin/omarchy-remove-multiple" || fail "omarchy-remove-multiple exits cleanly for ordered removals"
 
-# Services run before their AI CLIs and Laravel before PHP, regardless of the
-# order the picker returned the rows in.
-expected=$'Service omarchy-remove-ai-service claude\nLaravel omarchy-remove-dev-env laravel\nCli omarchy-remove-ai-cli claude\nPhp omarchy-remove-dev-env php'
+# Services run before their AI CLIs, Laravel before PHP, and Phoenix before
+# Elixir, regardless of the order the picker returned the rows in.
+expected=$'Service omarchy-remove-ai-service claude\nLaravel omarchy-remove-dev-env laravel\nPhoenix omarchy-remove-dev-env phoenix\nCli omarchy-remove-ai-cli claude\nPhp omarchy-remove-dev-env php\nElixir omarchy-remove-dev-env elixir'
 if [[ $(cat "$order/action" 2>/dev/null) == "$expected" ]]; then
-  pass "remove-multiple removes services and Laravel before the rows that need them"
+  pass "remove-multiple removes services, Laravel, and Phoenix before the rows that need them"
 else
-  fail "remove-multiple removes services and Laravel before the rows that need them" "$(cat "$order/action" 2>/dev/null || echo nothing)"
+  fail "remove-multiple removes services, Laravel, and Phoenix before the rows that need them" "$(cat "$order/action" 2>/dev/null || echo nothing)"
 fi
 
 pass "omarchy-remove-multiple"

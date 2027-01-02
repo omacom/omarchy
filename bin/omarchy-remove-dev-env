@@ -72,7 +72,11 @@ elixir)
   ;;
 phoenix)
   echo -e "Removing Phoenix...\n"
-  mise x elixir -- mix archive.remove phx_new --force 2>/dev/null || true
+  # phx_new is a Mix archive installed into ~/.mix/archives. Uninstall it via
+  # mix when Elixir is still available, then remove any leftover archive
+  # directory directly so removal also works after Elixir was uninstalled.
+  mise x elixir -- mix archive.uninstall phx_new --force 2>/dev/null || true
+  rm -rf "$HOME"/.mix/archives/phx_new-*
   ;;
 zig)
   echo -e "Removing Zig...\n"
