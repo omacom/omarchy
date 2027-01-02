@@ -63,15 +63,30 @@ function nodeText(node) {
   ].join(" ").toLowerCase()
 }
 
-function bluetoothSinkMatchesDevice(node, device) {
+function bluetoothSinkMatchesDevice(node, device, addressOnly) {
   if (!node || !node.isSink || node.isStream || !device) return false
 
   var address = normalizedAddress(device.address)
-  var text = nodeText(node)
-  if (address !== "" && normalizedAddress(text).indexOf(address) !== -1) return true
+  if (address) {
+    var props = nodeProps(node)
+    var reported = [props["api.bluez5.address"], props["bluez5.address"]].find(isAddressLike)
+    if (reported) return normalizedAddress(reported) === address
+
+    // PipeWire exposes the sink name before its properties are ready.
+    var match = /^bluez_output\.((?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2})(?:\.|$)/i.exec(node.name || props["node.name"] || "")
+    if (match) return normalizedAddress(match[1]) === address
+  }
+  if (addressOnly) return false
 
   var label = deviceLabel(device).toLowerCase()
-  return label !== "" && text.indexOf(label) !== -1
+  return label !== "" && nodeText(node).indexOf(label) !== -1
+}
+
+// An exact address wins even if a name-only match appears earlier.
+function bluetoothAudioSink(nodes, device) {
+  var sinks = toArray(nodes)
+  return sinks.find(function(node) { return bluetoothSinkMatchesDevice(node, device, true) })
+    || sinks.find(function(node) { return bluetoothSinkMatchesDevice(node, device) }) || null
 }
 
 function sortedByLabel(devices) {
@@ -209,6 +224,7 @@ if (typeof module !== "undefined") {
     nodeProps: nodeProps,
     nodeText: nodeText,
     bluetoothSinkMatchesDevice: bluetoothSinkMatchesDevice,
+    bluetoothAudioSink: bluetoothAudioSink,
     sortedByLabel: sortedByLabel,
     deviceRow: deviceRow,
     deviceLists: deviceLists,

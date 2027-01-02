@@ -193,23 +193,6 @@ Panel {
     return rows[index].section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
   }
 
-  function audioSinks() {
-    var sinks = []
-    for (var i = 0; i < pipewireNodes.length; i++) {
-      var node = pipewireNodes[i]
-      if (node && node.isSink && !node.isStream) sinks.push(node)
-    }
-    return sinks
-  }
-
-  function bluetoothAudioSink(device) {
-    var sinks = audioSinks()
-    for (var i = 0; i < sinks.length; i++) {
-      if (Model.bluetoothSinkMatchesDevice(sinks[i], device)) return sinks[i]
-    }
-    return null
-  }
-
   function setDefaultAudioSink(sink) {
     if (!sink) return
     Pipewire.preferredDefaultAudioSink = sink
@@ -235,7 +218,7 @@ Panel {
   function switchPendingAudioOutput() {
     if (!pendingAudioOutputDevice) return
 
-    var sink = bluetoothAudioSink(pendingAudioOutputDevice)
+    var sink = Model.bluetoothAudioSink(pipewireNodes, pendingAudioOutputDevice)
     if (sink) {
       setDefaultAudioSink(sink)
       pendingAudioOutputDevice = null
