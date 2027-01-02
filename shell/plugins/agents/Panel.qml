@@ -1549,9 +1549,12 @@ Panel {
 
   function windowTitle(label) {
     var text = String(label || "").toLowerCase()
-    if (text.indexOf("month") >= 0) return "Monthly"
+    // Codex can send an untitled "720h window". Use the same monthly
+    // cutoff as the collector uses for model-specific limits.
+    var span = windowSpanMs(label)
+    if (span >= 28 * 24 * 3600 * 1000) return "Monthly"
     if (windowIsLong(text)) return "Weekly"
-    if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session"
+    if (text.indexOf("session") >= 0 || span > 0) return "Session"
     var plain = String(label || "").replace(/\s*\(.*\)\s*/, "").trim()
     return plain === "" ? "Limit" : plain
   }
@@ -1625,6 +1628,55 @@ Panel {
       if (!best || windows[i].percent > best.percent) best = windows[i]
     }
     return best
+  }
+
+  // Each account has one vote per clock, even when several models report
+  // limits on that clock. Keep the contributions on the displayed rows so
+  // accounts with the same provider name stay distinct.
+  function limitSummary(lines) {
+    var rows = []
+    var now = []
+    var week = []
+    for (var i = 0; i < lines.length; i++) {
+      var windows = displayWindows(lines[i])
+      rows.push(windows)
+      var session = null
+      var weekly = null
+      for (var j = 0; j < windows.length; j++) {
+        var w = windows[j]
+        var scoped = scopedPart(w.title)
+        var kind = scoped ? scoped.window : w.title
+        if (kind === "Weekly" && (!weekly || w.percent > weekly.percent)) weekly = w
+        if ((kind === "Session" || kind === "Free") && (!session || w.percent > session.percent)) session = w
+      }
+      if (session) now.push(session)
+      if (weekly) week.push(weekly)
+    }
+    return { rows: rows, now: assignShares(now, "now"), week: assignShares(week, "week") }
+  }
+
+  // Round the mean once, then give the leftover points to the largest
+  // fractions so the numbers in a column always add up to its heading.
+  function assignShares(windows, key) {
+    if (!windows.length) return -1
+    var sum = 0
+    var assigned = 0
+    var fractions = []
+    for (var i = 0; i < windows.length; i++) {
+      var used = Math.min(1, windows[i].percent) * 100
+      var share = used / windows.length
+      windows[i][key] = Math.floor(share)
+      assigned += windows[i][key]
+      sum += used
+      fractions.push({ row: windows[i], remainder: share - Math.floor(share) })
+    }
+    // Drop floating-point noise at half points (0.29 * 100 is just below
+    // 29). Keep fractional usage until after averaging all accounts.
+    var mean = Number((sum / windows.length).toFixed(10))
+    var total = Math.round(mean)
+    fractions.sort(function(a, b) { return b.remainder - a.remainder })
+    for (var j = 0; j < total - assigned; j++) fractions[j].row[key]++
+    return total
   }
 
   function resetMsFor(w) {
@@ -1735,18 +1787,26 @@ Panel {
     return currencyPrefix(currency) + Commons.I18n.formatNumber(amount, 2)
   }
 
-  // A balance or spend row's amount is as wide as a limit row's time left
-  // ("19h 40m"), so every line ends where the limit meters do.
-  TextMetrics {
+  // Reserve the widest localized countdown even as a reset ticks from
+  // days to hours to minutes. Keep the meters and headings aligned.
+  FontMetrics {
     id: valueColumnMetrics
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
-    text: "00h 00m"
   }
+  readonly property real valueColumnWidth: Math.ceil(Math.max(
+    valueColumnMetrics.advanceWidth(formatDuration(59 * 60000)),
+    valueColumnMetrics.advanceWidth(formatDuration((23 * 60 + 59) * 60000)),
+    valueColumnMetrics.advanceWidth(formatDuration((30 * 24 + 23) * 3600000))
+  ))
+  readonly property real extraResetWidth: Math.max(0, valueColumnWidth - Math.ceil(valueColumnMetrics.advanceWidth("00h 00m")))
+
+  readonly property var limits: limitSummary(indexShown ? providers : [])
+  readonly property bool showShares: limits.now >= 0 || limits.week >= 0
+
   // The share of a meter row its title takes: wide enough for the longest
   // window name ("Claude/GPT Weekly") without eliding it.
   readonly property real labelColumnRatio: 0.34
-  readonly property real valueColumnWidth: Math.ceil(valueColumnMetrics.advanceWidth)
 
   // ------------------------------------------------------------------ spend
   //
@@ -2131,7 +2191,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: root.openFocusItem
-    contentWidth: panel.fittedContentWidth(Style.space(380))
+    contentWidth: panel.fittedContentWidth(Style.space(380) + (root.showShares ? root.extraResetWidth : 0))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(860))
 
     content: PanelKeyCatcher {
@@ -2301,6 +2361,38 @@ Panel {
                   onClicked: adding ? root.cancelAdd() : root.addAccount()
                 }
               }
+            }
+          }
+
+          Item {
+            visible: root.showShares
+            width: column.width
+            implicitHeight: headings.implicitHeight
+
+            Text {
+              anchors.left: parent.left
+              anchors.right: headings.left
+              anchors.verticalCenter: parent.verticalCenter
+              text: Commons.I18n.t("agents.averageUsed")
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            LimitShares {
+              id: headings
+              anchors.right: parent.right
+              anchors.rightMargin: root.valueColumnWidth + Style.space(10)
+              heading: true
+              values: root.limits
+            }
+
+            HoverHandler { id: summaryHover }
+            PanelToolTip {
+              visible: summaryHover.hovered
+              text: Commons.I18n.t("agents.usageShares")
             }
           }
 
@@ -3031,7 +3123,7 @@ Panel {
         root.renameAccount(provider, account, value)
       }
     }
-    readonly property var windows: root.displayWindows(provider)
+    readonly property var windows: root.limits.rows[providerIndex] || []
     // A note on numbers that aren't current sits where the first limit's time
     // left would, when that limit has none to show; else beside the name.
     readonly property bool noteInRow: windows.length > 0 && root.resetMsFor(windows[0]) <= 0
@@ -3880,6 +3972,47 @@ Panel {
   // One line per limit window: title, meter, percentage, and reset. A
   // model-scoped allowance on the same clock ("Fable" on Weekly) is a marker
   // on this row's meter, named in the row's tooltip.
+  component LimitShares: Row {
+    id: shares
+    required property var values
+    property bool heading: false
+
+    Repeater {
+      model: ["now", "week"]
+
+      Column {
+        required property string modelData
+        readonly property bool weekly: modelData === "week"
+        readonly property var points: shares.values ? shares.values[modelData] : undefined
+        visible: root.limits[modelData] >= 0
+        width: Style.space(52)
+
+        Text {
+          visible: shares.heading
+          width: parent.width
+          text: parent.weekly ? Commons.I18n.t("agents.usageWeek") : Commons.I18n.t("agents.usageNow")
+          textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignRight
+          elide: Text.ElideRight
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+        }
+
+        Text {
+          width: parent.width
+          text: parent.points >= 0 ? Commons.I18n.formatNumber(parent.points) + "%" : ""
+          textFormat: Text.PlainText
+          horizontalAlignment: Text.AlignRight
+          color: shares.heading ? (parent.points >= 90 ? root.urgent : root.foreground) : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: shares.heading ? Style.font.body : Style.font.bodySmall
+          font.bold: shares.heading
+        }
+      }
+    }
+  }
+
   component CompactLimit: Item {
     id: compact
     property var window: null
@@ -3930,32 +4063,32 @@ Panel {
 
     Meter {
       anchors.left: compactTitle.right
-      anchors.right: compactValue.left
-      anchors.rightMargin: Style.space(20)
+      anchors.right: contributions.left
+      anchors.rightMargin: Style.space(10)
       anchors.verticalCenter: parent.verticalCenter
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
     }
 
-    // Sized to the widest time left ("19h 40m"), so every meter ends in the
-    // same place.
-    TextMetrics {
-      id: compactValueMetrics
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      text: "00h 00m"
+    LimitShares {
+      id: contributions
+      anchors.right: compactValue.left
+      anchors.rightMargin: Style.space(10)
+      anchors.verticalCenter: parent.verticalCenter
+      values: compact.window
     }
 
     // How long until the window resets. The meter says how full it is; the
     // exact percentage is in the row's tooltip.
     Text {
       id: compactValue
-      width: Math.ceil(compactValueMetrics.advanceWidth)
+      width: root.valueColumnWidth
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
       text: compact.resetMs > 0 ? root.formatDuration(compact.resetMs) : ""
       color: root.dim
       font.family: root.fontFamily

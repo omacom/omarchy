@@ -143,6 +143,40 @@ assertEqual(
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
 )
+
+const summary = limitSummary([
+  { limits: [{ label: '5h', percent: 0.8 }, { label: 'Weekly', percent: 0.48 }] },
+  { limits: [{ label: 'Session', percent: 0.4 }, { label: 'Weekly', percent: 0.24 }] },
+  { limits: [{ label: 'Weekly', percent: 0.6 }, { label: '30-day', percent: 1 }] }
+])
+assertEqual(summary.now, 60, 'weekly-only accounts do not dilute session usage')
+assertEqual(summary.week, 44, 'monthly usage stays out of both averages')
+assertDeepEqual(summary.rows.map(row => row[0].now), [40, 20, undefined], 'each session contributes its share')
+assertEqual(limitSummary([measured]).now, 0, 'a reset session still counts')
+assertEqual(limitSummary([measured]).week, -1, 'no weekly allowance hides the column')
+
+// Codex's general bucket reports durations without a title, including cached records.
+const monthly = limitSummary([
+  { limits: [{ label: '720h window', percent: 0.9 }] },
+  { limits: [{ label: 'Session (5-hour)', percent: 0.3 }] }
+])
+assertEqual(monthly.now, 30, 'a Codex monthly limit does not raise the session average')
+assertEqual(monthly.week, -1, 'a monthly limit does not create a weekly average')
+assertEqual(monthly.rows[0][0].title, 'Monthly', 'the monthly meter remains visible')
+assertEqual(windowTitle('672h window'), 'Monthly', 'a 28-day Codex window is monthly')
+assertEqual(windowTitle('40321m window'), 'Monthly', 'non-hour durations use the same monthly cutoff')
+
+const midpoint = limitSummary([0, 0.29].map(percent => ({ limits: [{ label: 'Session', percent }] })))
+assertEqual(midpoint.now, 15, 'a 14.5% average rounds up despite floating-point error')
+assertDeepEqual(midpoint.rows.map(row => row[0].now), [0, 15], 'the extra point goes to the contributing session')
+const below = limitSummary([0, 0.2899].map(percent => ({ limits: [{ label: 'Weekly', percent }] })))
+assertEqual(below.week, 14, 'fractions below the midpoint stay below it')
+
+const full = limitSummary([1, 2, 3].map(() => ({ limits: [
+  { title: 'A Weekly', percent: 0.4 }, { title: 'B Weekly', percent: 1 }
+] })))
+assertEqual(full.week, 100, 'only the fullest standalone weekly row counts per account')
+assertEqual(full.rows.reduce((sum, row) => sum + row[1].week, 0), 100, 'rounded thirds add up to the heading')
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.
