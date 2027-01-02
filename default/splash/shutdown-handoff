@@ -139,7 +139,9 @@ wait_for_plymouth() {
     plymouth-halt.service
     plymouth-kexec.service
   )
-  local deadline=$((SECONDS + wait_timeout))
+  # In microseconds: SECONDS ticks with the clock, so its first second can be
+  # over at once.
+  local deadline=$((${EPOCHREALTIME//[!0-9]/} + wait_timeout * 1000000))
   local line pending
 
   while :; do
@@ -153,7 +155,7 @@ wait_for_plymouth() {
       esac
     done < <(systemctl show -p ActiveState -p Job "${units[@]}" 2>/dev/null || true)
 
-    (( pending == 0 || SECONDS >= deadline )) && return 0
+    (( pending == 0 || ${EPOCHREALTIME//[!0-9]/} >= deadline )) && return 0
     sleep "$wait_interval"
   done
 }
