@@ -692,6 +692,23 @@ markCtx.groupDeleteOnThisPress = false
 markCtx.rebuildDisplay()
 assertEqual(markCtx.deleteAt(0), true, 'clipboard group deletion works without inHistory (single-pass live keys)')
 assertDeepEqual(historyText(), ['beta'], 'clipboard group deletion without inHistory removes the marked entry')
+
+// A Delete with no marks must return before keying history: keying an
+// uncached long clip hashes its full text on the UI thread, which stalled
+// every plain Delete after a shell restart.
+let historyKeysCalls = 0
+const realClipboard = markCtx.ClipboardHistory
+markCtx.ClipboardHistory = { ...realClipboard, historyKeys(h) { historyKeysCalls++; return realClipboard.historyKeys(h) } }
+markCtx.history = [{ type: 'text', text: 'alpha' }, { type: 'text', text: 'beta' }]
+markCtx.markedKeys = []
+markCtx.selectedIndex = 0
+markCtx.cursorActive = true
+markCtx.groupDeleteOnThisPress = false
+markCtx.rebuildDisplay()
+onPressed(deleteKey())
+assertEqual(historyKeysCalls, 0, 'clipboard Delete with no marks never collects history keys')
+assertDeepEqual(historyText(), ['beta'], 'clipboard Delete with no marks still removes the row under the cursor')
+markCtx.ClipboardHistory = realClipboard
 JS
 
 TMPDIR=$(mktemp -d)
