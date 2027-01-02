@@ -67,6 +67,18 @@ cat >"$XDG_DATA_DIRS/applications/mimeapps.list" <<'EOF'
 x-scheme-handler/http=brave-browser.desktop
 EOF
 
+# What a failed xdg-settings set leaves behind: the routing entry as the http
+# handler, with the chosen browser still listed for https.
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=omarchy-browser.desktop
+x-scheme-handler/https=firefox.desktop
+EOF
+
+[[ $(omarchy-cmd-default-browser) == "firefox.desktop" ]] ||
+  fail "default browser keeps the https handler when http names the routing entry" "$(omarchy-cmd-default-browser)"
+rm "$XDG_CONFIG_HOME/mimeapps.list"
+
 [[ $(omarchy-cmd-default-browser) == "brave-browser.desktop" ]] ||
   fail "default browser reads mimeapps.list from XDG_DATA_DIRS/applications"
 [[ ! -e $OMARCHY_TEST_XDG_SETTINGS_LOG ]] ||

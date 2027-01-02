@@ -37,7 +37,7 @@ installed() {
 }
 
 read_default_http() {
-  local file="$1" line section=0
+  local file="$1" line section=0 https=""
   REPLY=""
 
   while IFS= read -r line || [[ -n $line ]]; do
@@ -46,13 +46,20 @@ read_default_http() {
       section=1
     elif [[ $line == "["* ]]; then
       section=0
-    elif (( section )) && [[ $line == x-scheme-handler/http=* ]]; then
+    elif (( section )) && [[ -z $REPLY && $line == x-scheme-handler/http=* ]]; then
       REPLY=${line#x-scheme-handler/http=}
-      return 0
+      if [[ -n $REPLY && ${REPLY%;} != "omarchy-browser.desktop" ]]; then
+        return 0
+      fi
+    elif (( section )) && [[ -z $https && $line == x-scheme-handler/https=* ]]; then
+      https=${line#x-scheme-handler/https=}
     fi
   done <"$file"
 
-  return 1
+  # A failed xdg-settings set can leave only the router in http.
+  # In that case https still names the chosen browser.
+  [[ -n $REPLY ]] || return 1
+  REPLY=$https
 }
 
 mimeapps_dirs=("${config_dirs[@]}")
