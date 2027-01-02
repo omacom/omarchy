@@ -851,6 +851,16 @@ recorder --status || status=$?
 [[ ! -s $audio_calls && -e $audio_modules ]] || fail "status preserves the audio mix created before the recorder starts"
 pass "status leaves the starting recorder's audio mix alone"
 
+# A truncated recording makes ffmpeg fail. Cleanup must leave an earlier edit alone.
+echo 123 >"$audio_runtime/omarchy-screenrecord-pid"
+echo "$recording_dir/clip.mp4" >"$audio_runtime/omarchy-screenrecord-filename"
+echo truncated >"$recording_dir/clip.mp4"
+echo edited >"$recording_dir/clip-processed.mp4"
+recorder --stop-recording 123
+[[ -f $recording_dir/clip-processed.mp4 && $(<"$recording_dir/clip-processed.mp4") == "edited" ]] ||
+  fail "failed finalization preserves an existing processed video"
+pass "failed finalization preserves an existing processed video"
+
 # omarchy-capture-screenrecording-process inspects OMARCHY_PROC_ROOT directly
 # without pgrep, both for explicit --pid lookups and full scans.
 fake_proc="$tmp_dir/fake-proc"

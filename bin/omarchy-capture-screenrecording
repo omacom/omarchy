@@ -644,12 +644,17 @@ finalize_recording() {
     args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,loudnorm=I=-14:TP=-1.5:LRA=11")
   fi
 
-  local processed="${latest%.mp4}-processed.mp4"
-  if ffmpeg "${args[@]}" "$processed" -loglevel quiet 2>/dev/null; then
-    mv "$processed" "$latest"
-  else
-    rm -f "$processed"
+  # Reserve our own output beside the recording so a previous edit survives
+  # both ffmpeg's -y and cleanup after a failed encode.
+  local processed
+  processed=$(mktemp -- "${latest%.mp4}-processed.XXXXXX.mp4") || return 1
+  if ffmpeg "${args[@]}" "$processed" -loglevel quiet 2>/dev/null &&
+    chmod --reference="$latest" "$processed" &&
+    mv -T -- "$processed" "$latest"; then
+    return 0
   fi
+  rm -f -- "$processed"
+  return 1
 }
 
 mkdir -p "$RUNTIME_DIR" || exit 1
