@@ -84,9 +84,10 @@ if [[ $PRINT_ONLY = "true" ]]; then
   exit 0
 fi
 
-OPTIONS=("View log" "Save in current directory")
+# Keep the old default order without using ICMP to hide a working HTTPS upload.
+OPTIONS=("View log" "Upload log" "Save in current directory")
 if ping -c 1 8.8.8.8 >/dev/null 2>&1; then
-  OPTIONS=("Upload log" "${OPTIONS[@]}")
+  OPTIONS=("Upload log" "View log" "Save in current directory")
 fi
 
 ACTION=$(gum choose "${OPTIONS[@]}")
@@ -94,7 +95,7 @@ ACTION=$(gum choose "${OPTIONS[@]}")
 case "$ACTION" in
   "Upload log")
     echo "Uploading debug log to logs.omarchy.org..."
-    URL=$(curl -sf -F "file=@$LOG_FILE" -Fexpires=24 https://logs.omarchy.org/)
+    URL=$(curl -sf --connect-timeout 10 --max-time 60 -F "file=@$LOG_FILE" -Fexpires=24 https://logs.omarchy.org/)
     if (( $? == 0 )) && [[ -n $URL ]]; then
       echo "✓ Log uploaded successfully!"
       echo "Share this URL:"
