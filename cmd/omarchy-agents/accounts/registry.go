@@ -377,18 +377,16 @@ func saveRegistryImpl(provider string, reg *Registry) error {
 	return writeAtomicFile(path, filepath.Base(path)+".", encoded)
 }
 
-// withLock runs fn under an exclusive per-provider flock. When saveOnExit is
-// true, the registry is saved if fn returns nil.
-func withLock(provider string, saveOnExit bool, fn func(*Registry) error) error {
+// Closing the returned file releases the lock.
+func lockAccountFile(name string) (*os.File, error) {
 	root := accountsRoot()
 	if err := os.MkdirAll(root, 0o700); err != nil {
-		return err
+		return nil, err
 	}
-	lockFile, err := os.OpenFile(filepath.Join(root, "."+provider+".lock"), os.O_CREATE|os.O_WRONLY, 0o600)
+	lockFile, err := os.OpenFile(filepath.Join(root, "."+name+".lock"), os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer lockFile.Close()
 	for {
 		err = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX)
 		if !errors.Is(err, syscall.EINTR) {
@@ -396,9 +394,20 @@ func withLock(provider string, saveOnExit bool, fn func(*Registry) error) error 
 		}
 	}
 	if err != nil {
+		lockFile.Close()
+		return nil, err
+	}
+	return lockFile, nil
+}
+
+// withLock runs fn under an exclusive per-provider flock. When saveOnExit is
+// true, the registry is saved if fn returns nil.
+func withLock(provider string, saveOnExit bool, fn func(*Registry) error) error {
+	lock, err := lockAccountFile(provider)
+	if err != nil {
 		return err
 	}
-	defer syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
+	defer lock.Close()
 
 	reg := loadRegistry(provider)
 	if err := fn(reg); err != nil {
@@ -787,15 +796,13 @@ func renameAccount(provider, target, label string) (*Account, error) {
 		return nil, accountErr("Give the account a name")
 	}
 	var renamed *Account
-	var oldID, newID string
-	var multi bool
-	err := withLock(provider, true, func(reg *Registry) error {
+	err := withLock(provider, false, func(reg *Registry) error {
 		a := findAccount(reg, target)
 		if a == nil {
 			return accountErr("No %s account named %s", providers[provider].Name, target)
 		}
-		oldID = a.ID
-		newID = uniqueID(provider, reg, label, a)
+		oldID := a.ID
+		newID := uniqueID(provider, reg, label, a)
 		if !a.Primary && a.Home == "" {
 			a.Home = accountHome(provider, a)
 		}
@@ -816,17 +823,16 @@ func renameAccount(provider, target, label string) (*Account, error) {
 		reg.Alert = ""
 		a.ID = newID
 		a.Label = label
+		if err := saveRegistry(provider, reg); err != nil {
+			return err
+		}
+		if oldID != newID && len(reg.Accounts) > 1 {
+			updateLaunchModeKey(provider+"/"+oldID, provider+"/"+newID)
+		}
 		renamed = a.clone()
-		multi = len(reg.Accounts) > 1
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	if oldID != newID && multi {
-		updateLaunchModeKey(provider+"/"+oldID, provider+"/"+newID)
-	}
-	return renamed, nil
+	return renamed, err
 }
 
 func refreshProvider(provider string) error {

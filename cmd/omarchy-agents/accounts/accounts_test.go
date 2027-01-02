@@ -445,6 +445,41 @@ func TestCodexPromoteSaveFailurePreservesLogin(t *testing.T) {
 	}
 }
 
+func TestRenameWaitsForLaunchModes(t *testing.T) {
+	setupTestEnv(t)
+	writeJSONTest(t, registryPath("claude"), Registry{Accounts: []*Account{{ID: "main", Primary: true}, {ID: "work"}}})
+	writeJSONTest(t, launchModesPath(), map[string]string{"claude/main": "cli"})
+	lock, err := os.Create(filepath.Join(accountsRoot(), ".launch-modes.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := renameAccount("claude", "main", "Local")
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("rename finished during another launch mode write: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	writeJSONTest(t, launchModesPath(), map[string]string{"claude/main": "cli", "codex/main": "gui"})
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	modes := readJSONMap(launchModesPath())
+	if modes["claude/local"] != "cli" || modes["codex/main"] != "gui" || modes["claude/main"] != nil {
+		t.Fatalf("lost concurrent launch mode update: %v", modes)
+	}
+}
+
 func TestFlockSerialization(t *testing.T) {
 	setupTestEnv(t)
 	if err := os.MkdirAll(accountsRoot(), 0o700); err != nil {
