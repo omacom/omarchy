@@ -187,6 +187,36 @@ else
   skip "package-owned defaults live outside config: needs the omarchy-pkgs checkout; set OMARCHY_PKGS_PATH to it"
 fi
 
+ROOT="$ROOT" python3 <<'PY'
+import os
+import sys
+from pathlib import Path
+
+root = Path(os.environ["ROOT"])
+dropin = (root / "default/systemd/system/plocate-updatedb.service.d/10-omarchy.conf").read_text().splitlines()
+expected_args = (
+  '--prune-bind-mounts=no '
+  '--add-prunenames ".snapshots node_modules .pnpm-store .turbo .next .nuxt .venv __pycache__ .pytest_cache .mypy_cache .ruff_cache" '
+  '--add-prunepaths "/var/lib/docker /var/lib/containerd"'
+)
+expected_lines = [
+  "[Service]",
+  "ExecStart=",
+  f"ExecStart=/usr/bin/updatedb {expected_args}",
+]
+
+if dropin != expected_lines:
+  print(f"unexpected plocate-updatedb drop-in:\n{dropin!r}\nexpected:\n{expected_lines!r}", file=sys.stderr)
+  sys.exit(1)
+
+docs = (root / "docs/file-layout.md").read_text()
+expected_doc_cmd = f"`updatedb {expected_args}`"
+if expected_doc_cmd not in docs:
+  print(f"docs/file-layout.md does not match plocate-updatedb drop-in: missing {expected_doc_cmd}", file=sys.stderr)
+  sys.exit(1)
+PY
+pass "plocate-updatedb drop-in clears ExecStart and matches docs/file-layout.md"
+
 OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Hyprland bootstrap reloads cached Omarchy config modules"
 package.loaded["default.hypr.omarchy"] = true
 package.loaded["default.hypr.require_optional"] = true
