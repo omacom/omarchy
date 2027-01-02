@@ -74,6 +74,8 @@ cat >"$status_stage/bin/ip" <<'SH'
 #!/bin/bash
 if [[ $1 == "-6" ]]; then
   printf '%s\n' "${TEST_IP6_ROUTE:-}"
+elif [[ $2 == addr ]]; then
+  echo '[{"addr_info":[{"family":"inet","local":"10.0.0.2","prefixlen":8},{"family":"inet","local":"192.168.77.10","prefixlen":24}]}]'
 else
   printf '%s\n' "${TEST_IP_ROUTE:-}"
 fi
@@ -96,6 +98,7 @@ out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='[{"dev":"eth1","gateway":"192.168.77.1","prefsrc":"192.168.77.10"}]' \
   TEST_NMCLI_STATUS=$'eth0:ethernet:connected:limited:none\neth1:ethernet:connected:portal:none' \
   "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'prefix\t24' <<<"$out" || fail "prefix belongs to the selected source address" "$out"
 grep -qx $'portal_iface\teth1' <<<"$out" || fail "omarchy-network-status emits portal_iface when the default-route link reports portal" "$out"
 pass "omarchy-network-status emits portal_iface when the default-route link reports portal"
 
