@@ -547,6 +547,7 @@ function M.titlebars()
     { tag = "pip" },
     { class = "^WebcamOverlay-(small|medium|large)$" },
     { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" },
+    { class = "^[zZ]oom$", title = "^(as_toolbar|as_preview|annotate_toolbar|zoom_linux_float_video_window)$" },
   }) do
     hl.window_rule({ match = overlay, ["hyprbars:no_bar"] = true, ["hyprbars:no_frame"] = true })
   end
