@@ -253,13 +253,13 @@ run_camera resolution 1080p >/dev/null
 ! run_camera resolution 480p 2>/dev/null || fail "omarchy-camera resolution rejects unsupported presets"
 ! run_camera resolution --live 720p 2>/dev/null || fail "omarchy-camera resolution rejects --live"
 
-# Exercise the resolution guard against the fixture's loopback device.
+# Exercise the resolution guard and watch input against the fixture's loopback device.
 OMARCHY_PATH="$ROOT" \
   OMARCHY_CAMERA_RELAY_ENV="$work/config/omarchy/camera-relay.env" \
   OMARCHY_V4L_VIRTUAL_PATH="$work/v4l" \
   OMARCHY_DEV_PATH="$work/dev" \
-  python3 - "$ROOT/bin/omarchy-camera" <<'PY' || fail "omarchy-camera resolution active-stream guard"
-import errno, importlib.machinery, importlib.util, io, struct, sys
+  python3 - "$ROOT/bin/omarchy-camera" <<'PY' || fail "omarchy-camera resolution guard and watch input"
+import errno, importlib.machinery, importlib.util, io, os, select, socket, struct, sys
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -296,6 +296,35 @@ with patch.object(mod, "persist_raw_updates") as persist, redirect_stdout(io.Str
         clients = 0
         assert mod.main(["resolution", "1080p"]) == 0
         persist.assert_called_once_with(["width=1920", "height=1080"])
+
+# A closed pipe reports POLLHUP, a half-closed socket reports readable EOF.
+# End the fake camera stream after two polls, even if stdin stayed registered.
+def check_watch(stream):
+    poller = select.poll()
+    poller.register(stream, select.POLLIN)
+    with patch.object(mod.fcntl, "ioctl"), patch.object(sys, "stdin", stream), \
+         patch.object(mod, "send_live_datagram") as send, patch.object(select, "poll") as poll:
+        watcher = poll.return_value
+        def events():
+            yield poller.poll(100)
+            yield poller.poll(100)
+            yield [(watcher.register.call_args_list[0].args[0], select.POLLHUP)]
+        watcher.poll.side_effect = events()
+        assert mod.cmd_watch() == 0
+        watcher.unregister.assert_called_once_with(stream.fileno())
+        assert [call.args[0] for call in send.call_args_list] == [{"tint": 0.1}, {"brightness": 0.75}]
+
+commands = b"tint=0.1\nbrightness=0.75"
+reader, writer = os.pipe()
+os.write(writer, commands)
+os.close(writer)
+with os.fdopen(reader) as stream:
+    check_watch(stream)
+reader, writer = socket.socketpair()
+with reader, writer:
+    writer.sendall(commands)
+    writer.shutdown(socket.SHUT_WR)
+    check_watch(reader)
 PY
 
 # Range validation rejects out-of-bounds values
@@ -311,7 +340,7 @@ import socket, sys
 s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 s.bind(sys.argv[1])
 s.settimeout(5.0)
-data = s.recv(1024).decode("utf-8")
+data = "\n".join(s.recv(1024).decode("utf-8") for _ in range(2))
 with open(sys.argv[2], "w", encoding="utf-8") as fh:
     fh.write(data)
 s.close()
@@ -321,7 +350,10 @@ for _ in {1..30}; do
   [[ -S $live_sock2 ]] && break
   sleep 0.05
 done
-OMARCHY_CAMERA_RELAY_SOCKET="$live_sock2" run_camera warmth --live 0.45 >/dev/null
+live_json=$(OMARCHY_CAMERA_RELAY_SOCKET="$live_sock2" run_camera warmth --live --json 0.45)
+jq -e '.values.warmth == 0.45' <<<"$live_json" >/dev/null || fail "live JSON reflects the sent value"
+tint_json=$(OMARCHY_CAMERA_RELAY_SOCKET="$live_sock2" run_camera tint --live --json 0.1)
+jq -e '.values == {"tint": 0.1}' <<<"$tint_json" >/dev/null || fail "live tint response omits saved warmth"
 wait "$rx_pid2" || fail "omarchy-camera --live delivered datagram"
 grep -qx "warmth=0.45" "$live_rx2" || fail "omarchy-camera --live sent expected payload"
 [[ $(run_camera warmth) == "0.00" ]] || fail "omarchy-camera --live does not overwrite saved config"

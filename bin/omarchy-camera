@@ -75,8 +75,10 @@ Usage: omarchy camera [--json] <command> [args...]
   tint [--live] [-1.0..1.0]         Show or set white-balance tint (green to magenta)
   resolution [720p|1080p]           Show or set camera resolution
   set [--live] <key=value ...>      Set multiple camera image controls at once
-  reset [control]                   Restore all controls (or one control) to defaults
+  reset [--live] [control]          Restore all controls (or one control) to defaults
   watch                             Stream active/inactive state and live-apply stdin commands
+
+Live writes report only the controls sent to the relay. Status shows saved settings.
 """
 
 
@@ -285,6 +287,18 @@ def print_status(state: dict, as_json: bool) -> None:
         print(f"{key.capitalize()+':':13s}{format_value(key, val, True)}{suffix}")
 
 
+def report_updates(updates: dict[str, float], live_only: bool, as_json: bool) -> None:
+    if not live_only:
+        print_status(read_state(), as_json)
+        return
+    # The relay socket is write-only. Other saved controls may differ from live values.
+    sent = {key: float(format_wire_value(value)) for key, value in updates.items()}
+    if as_json:
+        print(json.dumps({"values": sent}))
+    else:
+        print(" ".join(f"{key}={format_value(key, value)}" for key, value in sent.items()))
+
+
 def find_loopback_device(card_label: str) -> str | None:
     v4l_dir = os.environ.get("OMARCHY_V4L_VIRTUAL_PATH", SYS_V4L_DIR)
     dev_dir = os.environ.get("OMARCHY_DEV_PATH", "/dev")
@@ -435,27 +449,28 @@ def cmd_watch() -> int:
                                 emit_watch(next_state)
                                 last_state = next_state
                 elif watch_stdin and ev_fd == stdin_fd:
-                    if mask & select.POLLIN:
-                        try:
-                            chunk = os.read(stdin_fd, 4096)
-                        except OSError:
-                            chunk = b""
-                        if chunk:
-                            stdin_buf += chunk
-                            while b"\n" in stdin_buf:
-                                raw_line, stdin_buf = stdin_buf.split(b"\n", 1)
-                                updates = parse_watch_command(
-                                    raw_line.decode("utf-8", errors="ignore"),
-                                    defaults,
-                                )
-                                if updates:
-                                    send_live_datagram(updates, ctrl_sock)
-                        elif mask & select.POLLHUP:
-                            poller.unregister(stdin_fd)
-                            watch_stdin = False
-                    elif mask & (select.POLLHUP | select.POLLERR):
+                    try:
+                        chunk = os.read(stdin_fd, 4096) if mask & select.POLLIN else b""
+                    except BlockingIOError:
+                        continue
+                    except OSError:
+                        chunk = b""
+                    if chunk:
+                        stdin_buf += chunk
+                    else:
+                        # Both a pipe hangup and a socket half-close end the last line.
                         poller.unregister(stdin_fd)
                         watch_stdin = False
+                        if stdin_buf:
+                            stdin_buf += b"\n"
+                    while b"\n" in stdin_buf:
+                        raw_line, stdin_buf = stdin_buf.split(b"\n", 1)
+                        updates = parse_watch_command(
+                            raw_line.decode("utf-8", errors="ignore"),
+                            defaults,
+                        )
+                        if updates:
+                            send_live_datagram(updates, ctrl_sock)
     finally:
         ctrl_sock.close()
         os.close(fd)
@@ -547,7 +562,7 @@ def main(argv: list[str]) -> int:
         else:
             persist_updates({cmd: val})
         if as_json:
-            print(json.dumps(read_state()))
+            report_updates({cmd: val}, live_only, as_json)
         else:
             print(f"{cmd}={format_value(cmd, val)}")
         return 0
@@ -570,36 +585,29 @@ def main(argv: list[str]) -> int:
         else:
             persist_updates(updates)
         if as_json:
-            print(json.dumps(read_state()))
+            report_updates(updates, live_only, as_json)
         else:
             print(" ".join(f"{k}={format_value(k, v)}" for k, v in updates.items()))
         return 0
 
     if cmd == "reset":
         if len(rest) > 1:
-            raise UsageError("Usage: omarchy camera reset [control]")
-        state = read_state()
-        if not rest:
-            if live_only:
-                if not send_live_datagram(state["defaults"]):
-                    raise RuntimeError("camera relay live control socket is not available")
-            else:
-                persist_reset_all()
-        else:
+            raise UsageError("Usage: omarchy camera reset [--live] [control]")
+        updates = read_state()["defaults"]
+        if rest:
             target = rest[0]
             if target not in CONTROL_MAP:
                 allowed = ", ".join(CONTROL_MAP)
                 raise UsageError(f"unknown control '{target}' (allowed: {allowed})")
-            default_val = state["defaults"][target]
-            if live_only:
-                if not send_live_datagram({target: default_val}):
-                    raise RuntimeError("camera relay live control socket is not available")
-            else:
-                persist_updates({target: default_val})
-        if as_json:
-            print(json.dumps(read_state()))
+            updates = {target: updates[target]}
+        if live_only:
+            if not send_live_datagram(updates):
+                raise RuntimeError("camera relay live control socket is not available")
+        elif rest:
+            persist_updates(updates)
         else:
-            print_status(read_state(), False)
+            persist_reset_all()
+        report_updates(updates, live_only, as_json)
         return 0
 
     raise UsageError(f"unknown command '{cmd}'\n\n{USAGE}")
