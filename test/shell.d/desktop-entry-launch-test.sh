@@ -47,7 +47,7 @@ SH
 
 # The curated installer is omarchy-pkg-add here: what it installs is what is checked.
 ln -s omarchy-pkg-add "$mock_bin/omarchy-pkg-add-curated"
-ln -s "$ROOT/bin/omarchy-install-note" "$mock_bin/"
+ln -s "$ROOT/bin/omarchy-install-note" "$ROOT/bin/omarchy-cmd-jsonc" "$mock_bin/"
 chmod +x "$mock_bin"/*
 
 export HOME="$test_home"
@@ -79,6 +79,12 @@ assert_detached_installer_launch() {
 
 assert_detached_installer_launch omarchy-install-editor-emacs emacsclient
 assert_detached_installer_launch omarchy-install-editor-vscode com.microsoft.VSCode
+vscode_settings="$HOME/.config/Code/User/settings.json"
+vscode_argv="$HOME/.vscode/argv.json"
+jq -e '."update.mode" == "none"' "$vscode_settings" >/dev/null &&
+  sed '/^\/\//d' "$vscode_argv" | jq -e '."password-store" == "gnome-libsecret"' >/dev/null ||
+  fail "a fresh VS Code install sets both defaults"
+pass "a fresh VS Code install sets both defaults"
 assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
 assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
@@ -90,6 +96,64 @@ for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-
   fi
 done
 pass "editor installers exit non-zero when their package install fails"
+
+# Waits for the detached launch, or it could still write to the next check's log.
+install_vscode() {
+  : >"$OMARCHY_TEST_LOG"
+  bash "$ROOT/bin/omarchy-install-editor-vscode" >/dev/null
+  wait_for_launch "launch:omarchy-launch-app -- gtk-launch com.microsoft.VSCode" ||
+    fail "VS Code installer launches the editor" "$(<"$OMARCHY_TEST_LOG")"
+}
+
+# A reinstall, or dotfiles restored before it, finds VS Code's settings already
+# there: Omarchy's defaults join them, and a key the user set stays as set.
+mv "$vscode_settings" "$test_tmp/dotfiles.json"
+ln -s "$test_tmp/dotfiles.json" "$vscode_settings"
+cat >"$vscode_settings" <<'EOF'
+/* local settings */ {
+  // "update.mode": "manual"
+  "editor.fontSize"
+    : 16
+}
+EOF
+printf '// "password-store": "basic"\n{\n  "enable-crash-reporter": false\n}\n' >"$vscode_argv"
+install_vscode
+[[ -L $vscode_settings ]] &&
+  grep -Fxq '/* local settings */ {' "$vscode_settings" &&
+  grep -Fq '// "update.mode": "manual"' "$vscode_settings" &&
+  sed '1s#^/\* local settings \*/ ##; /^ *\/\//d' "$vscode_settings" |
+    jq -e '."update.mode" == "none" and ."editor.fontSize" == 16' >/dev/null ||
+  fail "VS Code installer adds its update default to existing settings" "$(<"$vscode_settings")"
+grep -Fxq '// "password-store": "basic"' "$vscode_argv" &&
+  sed '/^\/\//d' "$vscode_argv" |
+    jq -e '."password-store" == "gnome-libsecret" and ."enable-crash-reporter" == false' >/dev/null ||
+  fail "VS Code installer adds the password store to existing argv.json" "$(<"$vscode_argv")"
+
+printf '{"update.mode":\n  "manual"}\n' >"$vscode_settings"
+cp "$vscode_settings" "$test_tmp/explicit-settings.json"
+cp "$vscode_argv" "$test_tmp/vscode-argv-after-install.json"
+install_vscode
+cmp -s "$vscode_settings" "$test_tmp/explicit-settings.json" ||
+  fail "VS Code installer keeps an explicit multiline update mode"
+cmp -s "$vscode_argv" "$test_tmp/vscode-argv-after-install.json" ||
+  fail "a second VS Code install leaves argv.json unchanged"
+
+printf '{\n  "password-store": "basic",\n  "enable-crash-reporter": false\n}\n' >"$vscode_argv"
+install_vscode
+jq -e '."password-store" == "basic" and ."enable-crash-reporter" == false' "$vscode_argv" >/dev/null ||
+  fail "VS Code installer leaves an argv.json key the user set" "$(<"$vscode_argv")"
+pass "VS Code installer keeps the settings it finds"
+
+printf '{}\n' >"$vscode_settings"
+printf '// runtime arguments' >"$vscode_argv"
+install_vscode
+jq -e '."update.mode" == "none"' "$vscode_settings" >/dev/null ||
+  fail "VS Code installer adds its default to an empty settings object"
+[[ $(<"$vscode_argv") == '// runtime arguments
+{
+  "password-store": "gnome-libsecret"
+}' ]] || fail "VS Code installer adds its default to a file of only comments" "$(<"$vscode_argv")"
+pass "VS Code installer adds its default to a file of only comments"
 
 # The menu's generic installers hand names and packages on as arguments, so
 # nothing in them is ever run.
