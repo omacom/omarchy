@@ -107,17 +107,17 @@ ck "Writing ISO to /dev/rdisk" "S3 IntelX86: dd to raw device"
 ckrc 0 "S3 exit 0"
 
 # S4 Linux x86_64 (USB transport) — detection selects USB disk; write needs real /dev/sda (Tier 3)
-reset; export MOCK_OS=Linux MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_LSBLOCKS="sda disk usb"
+reset; export MOCK_OS=Linux MOCK_ARCH=x86_64 MOCK_ACTUAL_SHA="$SHA_X86" MOCK_LSBLOCKS="zzfakeusb disk usb"
 run --yes
 ck "SHA-256 verified" "S4 LinuxX86: verified"
-ck "About to WIPE /dev/sda" "S4 LinuxX86: USB disk selected"
+ck "About to WIPE /dev/zzfakeusb" "S4 LinuxX86: USB disk selected"
 ckrc 1 "S4 exit 1 (device-node check: mock /dev/sda absent)"
 
 # S5 Linux ARM aarch64 (USB transport)
-reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_ARM" MOCK_LSBLOCKS="sda disk usb"
+reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_ARM" MOCK_LSBLOCKS="zzfakeusb disk usb"
 run --yes
 ck "SHA-256 verified" "S5 LinuxARM: verified"
-ck "About to WIPE /dev/sda" "S5 LinuxARM: USB disk selected"
+ck "About to WIPE /dev/zzfakeusb" "S5 LinuxARM: USB disk selected"
 ckrc 1 "S5 exit 1 (device-node check)"
 
 # S6 --latest (version from API tag_name, SHA from the .sha256 sidecar)
@@ -176,10 +176,10 @@ ck "error: --arch must be" "S14 invalid --arch: abort"
 ckrc 1 "S14 exit 1"
 
 # S15 --arch snapdragon -> snapdragon ISO + SHA_SNAP
-reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_SNAP" MOCK_LSBLOCKS="sda disk usb"
+reset; export MOCK_OS=Linux MOCK_ARCH=aarch64 MOCK_ACTUAL_SHA="$SHA_SNAP" MOCK_LSBLOCKS="zzfakeusb disk usb"
 run --arch snapdragon --yes
 ck "SHA-256 verified" "S15 snapdragon: verified"
-ck "About to WIPE /dev/sda" "S15 snapdragon: USB disk selected"
+ck "About to WIPE /dev/zzfakeusb" "S15 snapdragon: USB disk selected"
 ckrc 1 "S15 exit 1 (device-node check)"
 
 echo

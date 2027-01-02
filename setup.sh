@@ -89,8 +89,8 @@ case "$ARCH" in
   x86_64)               KIND=x86;        PINNED_SHA="$SHA_X86" ;;
   snapdragon)           KIND=snapdragon; PINNED_SHA="$SHA_SNAP" ;;
   aarch64|armv7l|armv8l|arm64)
-    if [[ $SNAPDRAGON -eq 1 || $WSL -eq 1 ]]; then
-      KIND=snapdragon; PINNED_SHA="$SHA_SNAP"   # Windows-on-ARM / Snapdragon X
+    if [[ -z "$ARCH_OVERRIDE" && ( $SNAPDRAGON -eq 1 || $WSL -eq 1 ) ]]; then
+      KIND=snapdragon; PINNED_SHA="$SHA_SNAP"   # auto-detect Windows-on-ARM / Snapdragon X
     else
       KIND=aarch64;    PINNED_SHA="$SHA_ARM"
     fi ;;
@@ -151,8 +151,16 @@ echo "SHA-256 verified: $ACTUAL"
 # Linux: TRAN=usb — USB sticks + USB SSDs; excludes internal mmc/nvme/sata AND the disk backing /.
 ROOTDISK=""
 if [[ $OS == Linux ]] && command -v findmnt >/dev/null 2>&1; then
-  rootsrc="$(findmnt -n -o SOURCE / 2>/dev/null | head -1)"
-  [[ -n "$rootsrc" ]] && ROOTDISK="/dev/$(lsblk -no PKNAME "$rootsrc" 2>/dev/null | head -1)"
+  rootsrc="$(findmnt -n -o SOURCE / 2>/dev/null | head -1 || true)"
+  rootsrc="${rootsrc%%\[*}"            # strip btrfs subvolume suffix (e.g. /dev/sda2[/@])
+  if [[ "$rootsrc" == /dev/* ]]; then  # skip overlay/tmpfs/non-block sources
+    rootdisk="$(lsblk -no PKNAME "$rootsrc" 2>/dev/null | head -1 || true)"
+    if [[ -n "$rootdisk" ]]; then
+      ROOTDISK="/dev/$rootdisk"   # root on a partition -> parent disk
+    else
+      ROOTDISK="$rootsrc"         # root on a whole disk -> the disk itself
+    fi
+  fi
 fi
 EXT=()
 if [[ $OS == Darwin ]]; then
