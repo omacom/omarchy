@@ -427,23 +427,35 @@ const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailsca
 const refreshFn = serviceQml.match(/function refreshStatusAndAccounts\(forceAccounts, fullPeers\) \{[\s\S]*?\n  \}/)[0]
 const authFn = serviceQml.match(/function authorizeTailscaleOperator\(\) \{[\s\S]*?\n  \}/)[0]
 
+function makeRunnerMock() {
+  return {
+    running: false,
+    command: [],
+    lastStdout: '',
+    starts: 0,
+    cancels: 0,
+    run(cmd) { this.command = cmd; this.running = true; this.starts += 1; return true },
+    trigger() { this.running = true; this.starts += 1; return true },
+    cancel() { this.running = false; this.cancels += 1 }
+  }
+}
+
 function makeServiceCtx(overrides) {
   const ctx = Object.assign({
     installed: true,
     peersWanted: false,
     accounts: [],
-    _statusOutput: '', _statusError: '', refreshing: false,
+    refreshing: false,
     _statusFullPeers: false, _pendingFullPeers: false,
-    _mullvadExitNodesOutput: '', _mullvadExitNodesError: '',
-    _accountsOutput: '', _accountsError: '', _lastAccountsRefreshMs: 0,
-    _operatorOutput: '', _operatorError: '', actionStatus: '',
+    _lastAccountsRefreshMs: 0,
+    actionStatus: '',
     userName: 'dhh',
     I18n: { t: k => k },
-    statusProcess: { running: false, command: [] },
-    mullvadExitNodesProcess: { running: false, command: [] },
-    accountsProcess: { running: false, command: [] },
-    bridgesProcess: { running: false },
-    operatorProcess: { running: false, command: [] },
+    statusProcess: makeRunnerMock(),
+    mullvadExitNodesProcess: makeRunnerMock(),
+    accountsProcess: makeRunnerMock(),
+    bridgesProcess: makeRunnerMock(),
+    operatorProcess: makeRunnerMock(),
     pollWatchdog: { running: false, start() { this.running = true } }
   }, overrides)
   vm.runInNewContext(`${refreshFn}\n${authFn}`, ctx)
@@ -513,7 +525,7 @@ const openUrlFn = serviceQml.match(/function openAuthUrlFrom\(text, allowFallbac
 const handleLoginFn = serviceQml.match(/function handleLoginOutput\(data, isError\) \{[\s\S]*?\n  \}/)[0]
 const loginTimeoutBody = serviceQml.match(/id: loginTimeoutTimer[\s\S]*?onTriggered: \{([\s\S]*?)\n    \}/)[1]
 const loginExitedBody = serviceQml.match(/id: loginProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
-const addBridgeExitedBody = serviceQml.match(/id: addBridgeProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const addBridgeFailedBody = serviceQml.match(/id: addBridgeProcess[\s\S]*?onFailed: function\(exitCode, stderrText\) \{([\s\S]*?)\n    \}/)[1]
 function makeLoginCtx(overrides) {
   const openedUrls = []
   const detached = []
@@ -534,9 +546,6 @@ function makeLoginCtx(overrides) {
     _loginInProgress: false,
     _loginUrlOpened: false,
     _preLoginAuthUrl: '',
-    _addBridgeOutput: '',
-    _addBridgeError: '',
-    _restartAddBridge: false,
     _lastAccountsRefreshMs: 999999,
     actionStatus: '',
     lastError: '',
@@ -549,15 +558,13 @@ function makeLoginCtx(overrides) {
     Quickshell: { execDetached: argv => detached.push(argv) },
     elideStatus: s => String(s || '').trim(),
     loginProcess: { running: false, command: [] },
-    addBridgeProcess: { running: false, starts: 0 },
-    addBridgeStdout: { text: '' },
-    addBridgeStderr: { text: '' },
+    addBridgeProcess: makeRunnerMock(),
     loginTimeoutTimer: { stop() {} },
     actionStatusTimer: { restart() {} },
     delayedRefresh: { restart() { ctx.refreshed += 1 } }
   }, overrides)
   ctx.root = ctx
-  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeExited(exitCode) {${addBridgeExitedBody}}`, ctx)
+  vm.runInNewContext(`${addFn}\n${addBridgeFn}\n${openUrlFn}\n${handleLoginFn}\nfunction onLoginTimeout() {${loginTimeoutBody}}\nfunction onLoginExited(exitCode) {${loginExitedBody}}\nfunction onAddBridgeFailed(exitCode, stderrText) {${addBridgeFailedBody}}`, ctx)
   return ctx
 }
 
@@ -578,16 +585,12 @@ assertDeepEqual(
 
 const bridgeAddCtx = makeLoginCtx()
 bridgeAddCtx.addBridge()
-assert(bridgeAddCtx.addBridgeProcess.running, 'addBridge starts the tracked addBridgeProcess')
+assert(bridgeAddCtx.addBridgeProcess.running && bridgeAddCtx.addBridgeProcess.starts === 1, 'addBridge starts the tracked addBridgeProcess')
 bridgeAddCtx.lastError = ''
 bridgeAddCtx.addBridge()
-assert(!bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits stops the stale attempt')
-bridgeAddCtx.addBridgeStderr.text = 'killed'
-bridgeAddCtx.onAddBridgeExited(1)
-assert(bridgeAddCtx.addBridgeProcess.running, 'a superseded bridge sign-in starts over once the stale attempt exits')
+assert(bridgeAddCtx.addBridgeProcess.cancels === 1 && bridgeAddCtx.addBridgeProcess.starts === 2 && bridgeAddCtx.addBridgeProcess.running, 'clicking again while a bridge sign-in waits cancels the stale attempt and starts over')
 assertEqual(bridgeAddCtx.lastError, '', 'a superseded bridge sign-in reports no error')
-bridgeAddCtx.addBridgeStderr.text = 'Signing in to bridge a tailnet did not finish.'
-bridgeAddCtx.onAddBridgeExited(1)
+bridgeAddCtx.onAddBridgeFailed(1, 'Signing in to bridge a tailnet did not finish.')
 assertEqual(bridgeAddCtx.lastError, 'Signing in to bridge a tailnet did not finish.', 'failed addBridge surfaces command error output')
 
 const firstAddCtx = makeLoginCtx()

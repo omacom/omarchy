@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Ui
 import "Model.js" as Model
 
 Item {
@@ -42,13 +43,9 @@ Item {
   readonly property bool busy: statusProcess.running || loginProcess.running || controlProcess.running
   readonly property string helperPath: (omarchyPath || "") + "/shell/plugins/panels/dropbox/status.py"
 
-  property string _statusOutput: ""
-  property string _statusError: ""
   property string _loginOutput: ""
   property string _loginError: ""
   property bool _loginUrlOpened: false
-  property string _controlOutput: ""
-  property string _controlError: ""
 
   function setting(name, fallback) {
     var value = settings ? settings[name] : undefined
@@ -70,11 +67,8 @@ Item {
     }
     if (helperPath === "/shell/plugins/panels/dropbox/status.py") return
     if (statusOnly !== true) _fullRefreshPending = false
-    _statusOutput = ""
-    _statusError = ""
     refreshing = true
-    statusProcess.command = statusOnly === true ? ["python3", helperPath, "25", "--status-only"] : ["python3", helperPath, "25"]
-    statusProcess.running = true
+    statusProcess.run(statusOnly === true ? ["python3", helperPath, "25", "--status-only"] : ["python3", helperPath, "25"])
   }
 
   function applyStatus(raw) {
@@ -136,10 +130,7 @@ Item {
     // the pause/resume; only surface a message if the command fails.
     if (!installed || controlProcess.running) return
     _desired = desired
-    _controlOutput = ""
-    _controlError = ""
-    controlProcess.command = command
-    controlProcess.running = true
+    controlProcess.run(command)
   }
 
   function openFile(file) {
@@ -241,18 +232,17 @@ Item {
     }
   }
 
-  Process {
+  CommandRunner {
     id: statusProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: statusStdout; waitForEnd: true; onStreamFinished: root._statusOutput = text }
-    stderr: StdioCollector { id: statusStderr; waitForEnd: true; onStreamFinished: root._statusError = text }
-    onExited: function(exitCode) {
+    label: "dropbox.status"
+    onSucceeded: function(output) {
       root.refreshing = false
-      var stdout = String(statusStdout.text || root._statusOutput || "")
-      var stderr = String(statusStderr.text || root._statusError || "")
-      if (exitCode === 0) root.applyStatus(stdout)
-      else root.lastError = root.elideStatus(stderr || stdout || I18n.t("dropbox.statusReadFailed"))
+      root.applyStatus(output)
+      if (root._fullRefreshPending) root.refresh()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.refreshing = false
+      root.lastError = root.elideStatus(stderrText || statusProcess.lastStdout || I18n.t("dropbox.statusReadFailed"))
       if (root._fullRefreshPending) root.refresh()
     }
   }
@@ -277,23 +267,20 @@ Item {
     }
   }
 
-  Process {
+  CommandRunner {
     id: controlProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: controlStdout; waitForEnd: true; onStreamFinished: root._controlOutput = text }
-    stderr: StdioCollector { id: controlStderr; waitForEnd: true; onStreamFinished: root._controlError = text }
-    onExited: function(exitCode) {
-      var stdout = String(controlStdout.text || root._controlOutput || "")
-      var stderr = String(controlStderr.text || root._controlError || "")
-      if (exitCode !== 0) {
-        root._desired = -1
-        root.lastError = root.elideStatus(stderr || stdout || I18n.t("dropbox.commandFailed"))
-        root.actionStatus = root.lastError
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
+    label: "dropbox.control"
+    onSucceeded: {
+      root.lastError = ""
+      root.actionStatus = ""
+      settleTimer.ticks = 0
+      settleTimer.restart()
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root._desired = -1
+      root.lastError = root.elideStatus(stderrText || controlProcess.lastStdout || I18n.t("dropbox.commandFailed"))
+      root.actionStatus = root.lastError
       settleTimer.ticks = 0
       settleTimer.restart()
       delayedRefresh.restart()

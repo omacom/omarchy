@@ -195,8 +195,8 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
 {
   const body = panel.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
   const resolve = new Function('Model', 'sink', 'volumeSinkProc', 'state', body.replace(/\b(selectedSinkName|volumeSinkName|volumeSinkStale|volumeSinkGeneration|volumeSinkRequest)\b/g, 'state.$1')).bind(null, audio)
-  const finished = new Function('root', 'text', panel.match(/id: volumeSinkProc[\s\S]*?onStreamFinished: \{([\s\S]*?)\n      \}/)[1])
-  const proc = { running: false }
+  const finished = new Function('root', 'Qt', 'output', panel.match(/id: volumeSinkProc[\s\S]*?onSucceeded: function\(output\) \{([\s\S]*?)\n    \}/)[1])
+  const proc = { running: false, trigger() { this.running = true } }
   const state = { selectedSinkName: '', volumeSinkName: '', volumeSinkStale: false, volumeSinkGeneration: 0, volumeSinkRequest: -1 }
   const expression = panel.match(/readonly property var volumeSink: (.*)/)[1]
   const binding = new Function('Model', 'state', 'return ' + expression.replace(/\b(sink|nodes|volumeSinkName)\b/g, 'state.$1'))
@@ -223,26 +223,25 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assertEqual(state.selectedSinkName, state.volumeSinkName, 'a direct output is both the selected sink and the volume target')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
   assert(proc.running, 'a DSP output resolves through the script')
-  finished(state, 'omarchy_speaker_tuning\nalsa_output.speaker\n')
+  finished(state, { callLater: () => {} }, 'omarchy_speaker_tuning\nalsa_output.speaker\n')
   assertEqual(state.selectedSinkName, 'omarchy_speaker_tuning', 'the resolver remembers the selected DSP route')
   assertEqual(state.volumeSinkName, 'alsa_output.speaker', 'the resolver remembers its volume target separately')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
   assert(state.volumeSinkStale, 'a change during a resolve is marked for a rerun')
   {
-    // Quickshell still reports the process running while it signals exit.
-    const exited = new Function('root', 'Qt', panel.match(/id: volumeSinkProc[\s\S]*?onExited: \{([\s\S]*?)\n    \}/)[1])
+    const failed = new Function('root', 'Qt', panel.match(/id: volumeSinkProc[\s\S]*?onFailed: \{([\s\S]*?)\n    \}/)[1])
     const deferred = []
     const sink = { name: 'omarchy_speaker_tuning' }
     state.resolveVolumeSink = () => resolve(sink, proc, state)
     const requestBefore = state.volumeSinkRequest
-    exited(state, { callLater: callback => deferred.push(callback) })
+    failed(state, { callLater: callback => deferred.push(callback) })
     proc.running = false
     assert(deferred.length === 1 && !state.volumeSinkStale, 'the rerun waits until the read has exited')
     deferred.shift()()
     assert(proc.running && state.volumeSinkRequest > requestBefore, 'a change during a resolve runs it again afterwards')
   }
   resolve({ name: 'alsa_output.usb-headset' }, proc, state)
-  finished(state, 'omarchy_speaker_tuning\nalsa_output.speaker\n')
+  finished(state, { callLater: () => {} }, 'omarchy_speaker_tuning\nalsa_output.speaker\n')
   assertEqual(state.selectedSinkName, 'alsa_output.usb-headset', 'an old script read cannot overwrite the selected sink')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'an old script read cannot overwrite the volume target')
 }

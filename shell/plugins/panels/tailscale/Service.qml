@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Ui
 import "Model.js" as Model
 
 Item {
@@ -59,14 +60,6 @@ Item {
   readonly property bool busy: whichProcess.running || statusProcess.running || mullvadExitNodesProcess.running || accountsProcess.running || actionProcess.running || accountActionBusy
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
 
-  property string _statusOutput: ""
-  property string _statusError: ""
-  property string _accountsOutput: ""
-  property string _accountsError: ""
-  property string _mullvadExitNodesOutput: ""
-  property string _mullvadExitNodesError: ""
-  property string _actionOutput: ""
-  property string _actionError: ""
   property string _loginOutput: ""
   property string _loginError: ""
   property bool _loginInProgress: false
@@ -74,17 +67,6 @@ Item {
   property bool _addingAccount: false
   property string _preLoginAuthUrl: ""
   property double _lastAccountsRefreshMs: 0
-  property string _switchOutput: ""
-  property string _switchError: ""
-  property string _renameOutput: ""
-  property string _renameError: ""
-  property string _exitNodeOutput: ""
-  property string _exitNodeError: ""
-  property string _operatorOutput: ""
-  property string _operatorError: ""
-  property string _addBridgeOutput: ""
-  property string _addBridgeError: ""
-  property bool _restartAddBridge: false
   // Change signatures for the big arrays. A 4k-machine tailnet makes every
   // status poll rebuild thousands of delegate rows if the arrays are
   // reassigned unconditionally, so only publish an array whose content
@@ -225,8 +207,7 @@ Item {
     }
     if (!whichProcess.running) {
       refreshing = true
-      whichProcess.command = ["which", "tailscale"]
-      whichProcess.running = true
+      whichProcess.run(["which", "tailscale"])
     }
   }
 
@@ -235,15 +216,12 @@ Item {
     var launched = false
     var wantPanelDetails = fullPeers === true || peersWanted
     if (!statusProcess.running) {
-      _statusOutput = ""
-      _statusError = ""
       refreshing = true
       _statusFullPeers = wantPanelDetails || _pendingFullPeers
       if (_statusFullPeers) _pendingFullPeers = false
-      statusProcess.command = _statusFullPeers
+      statusProcess.run(_statusFullPeers
         ? ["tailscale", "status", "--json"]
-        : ["tailscale", "status", "--json", "--peers=false"]
-      statusProcess.running = true
+        : ["tailscale", "status", "--json", "--peers=false"])
       launched = true
     } else if (wantPanelDetails && !_statusFullPeers) {
       // A full-peer request arrived while a light poll is in flight; remember
@@ -251,24 +229,18 @@ Item {
       _pendingFullPeers = true
     }
     if (wantPanelDetails && !mullvadExitNodesProcess.running) {
-      _mullvadExitNodesOutput = ""
-      _mullvadExitNodesError = ""
-      mullvadExitNodesProcess.command = ["tailscale", "exit-node", "list"]
-      mullvadExitNodesProcess.running = true
+      mullvadExitNodesProcess.run(["tailscale", "exit-node", "list"])
       launched = true
     }
     var now = Date.now()
     var shouldRefreshAccounts = forceAccounts === true || (wantPanelDetails && (accounts.length === 0 || now - _lastAccountsRefreshMs > 60000))
     if (shouldRefreshAccounts && !accountsProcess.running) {
-      _accountsOutput = ""
-      _accountsError = ""
       _lastAccountsRefreshMs = now
-      accountsProcess.command = ["tailscale", "switch", "--list", "--json"]
-      accountsProcess.running = true
+      accountsProcess.run(["tailscale", "switch", "--list", "--json"])
       launched = true
     }
     if (wantPanelDetails && !bridgesProcess.running) {
-      bridgesProcess.running = true
+      bridgesProcess.trigger()
       launched = true
     }
     // Arm on the launch that needs watching and leave it alone after that.
@@ -463,16 +435,10 @@ Item {
   // minutes `tailscale up` waits.
   function addBridge() {
     if (!installed || bridgePendingTailnet !== "") return
-    if (addBridgeProcess.running) {
-      _restartAddBridge = true
-      addBridgeProcess.running = false
-      return
-    }
-    _addBridgeOutput = ""
-    _addBridgeError = ""
+    if (addBridgeProcess.running) addBridgeProcess.cancel()
     actionStatus = I18n.t("tailscale.addingBridge")
     actionStatusTimer.restart()
-    addBridgeProcess.running = true
+    addBridgeProcess.trigger()
   }
 
   function bridgeFor(account) {
@@ -511,22 +477,16 @@ Item {
     // Also wait out an in-flight exit-node change or login startup: they act
     // on the same active profile this switch would move.
     if (!installed || accountId === "" || accountId === selectedAccountId || loginStarting || switchProcess.running || renameProcess.running || exitNodeProcess.running) return
-    _switchOutput = ""
-    _switchError = ""
     switchingAccountId = accountId
-    switchProcess.command = ["tailscale", "switch", accountId]
-    switchProcess.running = true
+    switchProcess.run(["tailscale", "switch", accountId])
   }
 
   function renameAccount(id, nickname) {
     if (!installed || loginStarting || renameProcess.running || switchProcess.running || exitNodeProcess.running) return
     var plan = Model.renamePlan(id, selectedAccountId, nickname)
     if (!plan) return
-    _renameOutput = ""
-    _renameError = ""
     renamingAccountId = String(id || "")
-    renameProcess.command = plan.command
-    renameProcess.running = true
+    renameProcess.run(plan.command)
   }
 
   function exitNodeTarget(peer) {
@@ -546,29 +506,20 @@ Item {
     var active = peer.ExitNode === true
     var target = active ? "" : exitNodeTarget(peer)
     if (!active && target === "") return
-    _exitNodeOutput = ""
-    _exitNodeError = ""
     settingExitNodeId = String(peer.id || "")
-    exitNodeProcess.command = ["tailscale", "set", "--exit-node=" + target]
-    exitNodeProcess.running = true
+    exitNodeProcess.run(["tailscale", "set", "--exit-node=" + target])
   }
 
   function authorizeTailscaleOperator() {
     if (!installed || operatorProcess.running || !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(userName)) return
-    _operatorOutput = ""
-    _operatorError = ""
     actionStatus = I18n.t("tailscale.authorizingOperator")
-    operatorProcess.command = ["pkexec", "tailscale", "set", "--operator=" + userName]
-    operatorProcess.running = true
+    operatorProcess.run(["pkexec", "tailscale", "set", "--operator=" + userName])
   }
 
   function runAction(command, label) {
     if (actionProcess.running) return
-    _actionOutput = ""
-    _actionError = ""
     actionStatus = label || ""
-    actionProcess.command = command
-    actionProcess.running = true
+    actionProcess.run(command)
   }
 
   function openAuthUrlFrom(text, allowFallback) {
@@ -641,10 +592,13 @@ Item {
     interval: 15000
     repeat: false
     onTriggered: {
-      if (statusProcess.running) statusProcess.running = false
-      if (mullvadExitNodesProcess.running) mullvadExitNodesProcess.running = false
-      if (accountsProcess.running) accountsProcess.running = false
-      if (bridgesProcess.running) bridgesProcess.running = false
+      if (statusProcess.running) {
+        statusProcess.cancel()
+        root.refreshing = false
+      }
+      mullvadExitNodesProcess.cancel()
+      accountsProcess.cancel()
+      bridgesProcess.cancel()
     }
   }
 
@@ -668,35 +622,36 @@ Item {
     }
   }
 
-  Process {
+  CommandRunner {
     id: whichProcess
-    running: false
-    command: []
-    onExited: function(exitCode) {
-      root.installed = exitCode === 0
-      if (root.installed) root.refreshStatusAndAccounts()
-      else {
-        root.refreshing = false
-        root.resetUnavailable("Not installed")
-      }
+    label: "tailscale.which"
+    logErrors: false
+    onSucceeded: {
+      root.installed = true
+      root.refreshStatusAndAccounts()
+    }
+    onFailed: {
+      root.installed = false
+      root.refreshing = false
+      root.resetUnavailable("Not installed")
     }
   }
 
-  Process {
+  CommandRunner {
     id: statusProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: statusStdout; waitForEnd: true; onStreamFinished: root._statusOutput = text }
-    stderr: StdioCollector { id: statusStderr; waitForEnd: true; onStreamFinished: root._statusError = text }
-    onExited: function(exitCode) {
+    label: "tailscale.status"
+    onSucceeded: function(output) {
       root.refreshing = false
-      var stdout = String(statusStdout.text || root._statusOutput || "")
-      var stderr = String(statusStderr.text || root._statusError || "")
-      if (exitCode === 0) root.parseStatus(stdout)
-      else {
-        root.resetUnavailable("Disconnected")
-        root.lastError = stderr.trim()
+      root.parseStatus(output)
+      if (root._pendingFullPeers) {
+        root._pendingFullPeers = false
+        root.refreshStatusAndAccounts(false, true)
       }
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.refreshing = false
+      root.resetUnavailable("Disconnected")
+      root.lastError = stderrText.trim()
       if (root._pendingFullPeers) {
         root._pendingFullPeers = false
         root.refreshStatusAndAccounts(false, true)
@@ -704,94 +659,65 @@ Item {
     }
   }
 
-  Process {
+  CommandRunner {
     id: accountsProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: accountsStdout; waitForEnd: true; onStreamFinished: root._accountsOutput = text }
-    stderr: StdioCollector { id: accountsStderr; waitForEnd: true; onStreamFinished: root._accountsError = text }
-    onExited: function(exitCode) {
-      var stdout = String(accountsStdout.text || root._accountsOutput || "")
-      var stderr = String(accountsStderr.text || root._accountsError || "")
-      if (exitCode === 0) root.parseAccounts(stdout)
-      else {
-        root.parseAccounts("")
-        if (/profiles access denied/i.test(stderr) || /profiles access denied/i.test(stdout)) {
-          root.accountsAccessDenied = true
-          root.lastError = I18n.t("tailscale.authorizeToShowConnections")
-        } else {
-          root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.listConnectionsFailed"))
-        }
+    label: "tailscale.accounts"
+    onSucceeded: function(output) { root.parseAccounts(output) }
+    onFailed: function(exitCode, stderrText) {
+      var stdout = accountsProcess.lastStdout
+      root.parseAccounts("")
+      if (/profiles access denied/i.test(stderrText) || /profiles access denied/i.test(stdout)) {
+        root.accountsAccessDenied = true
+        root.lastError = I18n.t("tailscale.authorizeToShowConnections")
+      } else {
+        root.lastError = elideStatus(stderrText || stdout || I18n.t("tailscale.listConnectionsFailed"))
       }
     }
   }
 
-  Process {
+  CommandRunner {
     id: bridgesProcess
-    running: false
+    label: "tailscale.bridges"
     command: ["omarchy-tailscale-bridge", "list", "--json"]
-    // Parse when the output is complete: onExited can arrive before it is.
-    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.parseBridges(text) }
+    onSucceeded: function(output) { root.parseBridges(output) }
   }
 
-  Process {
+  CommandRunner {
     id: addBridgeProcess
-    running: false
+    label: "tailscale.add-bridge"
     command: ["omarchy-tailscale-bridge", "add"]
-    stdout: StdioCollector { id: addBridgeStdout; waitForEnd: true; onStreamFinished: root._addBridgeOutput = text }
-    stderr: StdioCollector { id: addBridgeStderr; waitForEnd: true; onStreamFinished: root._addBridgeError = text }
-    onExited: function(exitCode) {
-      var stdout = String(addBridgeStdout.text || root._addBridgeOutput || "")
-      var stderr = String(addBridgeStderr.text || root._addBridgeError || "")
-      if (root._restartAddBridge) {
-        root._restartAddBridge = false
-        if (exitCode !== 0) {
-          root.addBridge()
-          return
-        }
-      }
-      if (exitCode !== 0) {
-        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.commandFailed"))
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-      }
+    onSucceeded: {
+      root.lastError = ""
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.lastError = elideStatus(stderrText || addBridgeProcess.lastStdout || I18n.t("tailscale.commandFailed"))
+      root.actionStatus = root.lastError
+      actionStatusTimer.restart()
       delayedRefresh.restart()
     }
   }
 
-  Process {
+  CommandRunner {
     id: mullvadExitNodesProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: mullvadExitNodesStdout; waitForEnd: true; onStreamFinished: root._mullvadExitNodesOutput = text }
-    stderr: StdioCollector { id: mullvadExitNodesStderr; waitForEnd: true; onStreamFinished: root._mullvadExitNodesError = text }
-    onExited: function(exitCode) {
-      var stdout = String(mullvadExitNodesStdout.text || root._mullvadExitNodesOutput || "")
-      if (exitCode === 0) root.parseMullvadExitNodes(stdout)
-      else root.parseMullvadExitNodes("")
-    }
+    label: "tailscale.mullvad-exit-nodes"
+    onSucceeded: function(output) { root.parseMullvadExitNodes(output) }
+    onFailed: root.parseMullvadExitNodes("")
   }
 
-  Process {
+  CommandRunner {
     id: actionProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: actionStdout; waitForEnd: true; onStreamFinished: root._actionOutput = text }
-    stderr: StdioCollector { id: actionStderr; waitForEnd: true; onStreamFinished: root._actionError = text }
-    onExited: function(exitCode) {
-      var stdout = String(actionStdout.text || root._actionOutput || "")
-      var stderr = String(actionStderr.text || root._actionError || "")
-      if (exitCode !== 0) {
-        root._desired = -1
-        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.commandFailed"))
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
+    label: "tailscale.action"
+    onSucceeded: {
+      root.lastError = ""
+      root.actionStatus = ""
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root._desired = -1
+      root.lastError = elideStatus(stderrText || actionProcess.lastStdout || I18n.t("tailscale.commandFailed"))
+      root.actionStatus = root.lastError
+      actionStatusTimer.restart()
       delayedRefresh.restart()
     }
   }
@@ -840,97 +766,80 @@ Item {
     }
   }
 
-  Process {
+  CommandRunner {
     id: switchProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: switchStdout; waitForEnd: true; onStreamFinished: root._switchOutput = text }
-    stderr: StdioCollector { id: switchStderr; waitForEnd: true; onStreamFinished: root._switchError = text }
-    onExited: function(exitCode) {
-      var stdout = String(switchStdout.text || root._switchOutput || "")
-      var stderr = String(switchStderr.text || root._switchError || "")
-      if (exitCode !== 0) {
-        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.switchFailed"))
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-        root._lastAccountsRefreshMs = 0
-        // Optimistic so a rename requested right after a switch takes the
-        // in-place path; the next accounts poll confirms it.
-        root.selectedAccountId = root.switchingAccountId
-      }
+    label: "tailscale.switch"
+    onSucceeded: {
+      root.lastError = ""
+      root.actionStatus = ""
+      root._lastAccountsRefreshMs = 0
+      // Optimistic so a rename requested right after a switch takes the
+      // in-place path; the next accounts poll confirms it.
+      root.selectedAccountId = root.switchingAccountId
+      root.switchingAccountId = ""
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.lastError = elideStatus(stderrText || switchProcess.lastStdout || I18n.t("tailscale.switchFailed"))
+      root.actionStatus = root.lastError
+      actionStatusTimer.restart()
       root.switchingAccountId = ""
       delayedRefresh.restart()
     }
   }
 
-  Process {
+  CommandRunner {
     id: renameProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: renameStdout; waitForEnd: true; onStreamFinished: root._renameOutput = text }
-    stderr: StdioCollector { id: renameStderr; waitForEnd: true; onStreamFinished: root._renameError = text }
-    onExited: function(exitCode) {
-      var stdout = String(renameStdout.text || root._renameOutput || "")
-      var stderr = String(renameStderr.text || root._renameError || "")
-      if (exitCode !== 0) {
-        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.renameFailed"))
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-        root._lastAccountsRefreshMs = 0
-      }
+    label: "tailscale.rename"
+    onSucceeded: {
+      root.lastError = ""
+      root.actionStatus = ""
+      root._lastAccountsRefreshMs = 0
+      root.renamingAccountId = ""
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.lastError = elideStatus(stderrText || renameProcess.lastStdout || I18n.t("tailscale.renameFailed"))
+      root.actionStatus = root.lastError
+      actionStatusTimer.restart()
       root.renamingAccountId = ""
       delayedRefresh.restart()
     }
   }
 
-  Process {
+  CommandRunner {
     id: exitNodeProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: exitNodeStdout; waitForEnd: true; onStreamFinished: root._exitNodeOutput = text }
-    stderr: StdioCollector { id: exitNodeStderr; waitForEnd: true; onStreamFinished: root._exitNodeError = text }
-    onExited: function(exitCode) {
-      var stdout = String(exitNodeStdout.text || root._exitNodeOutput || "")
-      var stderr = String(exitNodeStderr.text || root._exitNodeError || "")
-      if (exitCode !== 0) {
-        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.exitNodeFailed"))
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.lastError = ""
-        root.actionStatus = ""
-      }
+    label: "tailscale.exit-node"
+    onSucceeded: {
+      root.lastError = ""
+      root.actionStatus = ""
+      root.settingExitNodeId = ""
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.lastError = elideStatus(stderrText || exitNodeProcess.lastStdout || I18n.t("tailscale.exitNodeFailed"))
+      root.actionStatus = root.lastError
+      actionStatusTimer.restart()
       root.settingExitNodeId = ""
       delayedRefresh.restart()
     }
   }
 
-  Process {
+  CommandRunner {
     id: operatorProcess
-    running: false
-    command: []
-    stdout: StdioCollector { id: operatorStdout; waitForEnd: true; onStreamFinished: root._operatorOutput = text }
-    stderr: StdioCollector { id: operatorStderr; waitForEnd: true; onStreamFinished: root._operatorError = text }
-    onExited: function(exitCode) {
-      var stdout = String(operatorStdout.text || root._operatorOutput || "")
-      var stderr = String(operatorStderr.text || root._operatorError || "")
-      if (exitCode !== 0) {
-        root.lastError = elideStatus(stderr || stdout || I18n.t("tailscale.authorizationFailed"))
-        root.actionStatus = root.lastError
-        actionStatusTimer.restart()
-      } else {
-        root.accountsAccessDenied = false
-        root.lastError = ""
-        root.actionStatus = I18n.t("tailscale.operatorAuthorized")
-        actionStatusTimer.restart()
-        root._lastAccountsRefreshMs = 0
-      }
+    label: "tailscale.operator"
+    onSucceeded: {
+      root.accountsAccessDenied = false
+      root.lastError = ""
+      root.actionStatus = I18n.t("tailscale.operatorAuthorized")
+      actionStatusTimer.restart()
+      root._lastAccountsRefreshMs = 0
+      delayedRefresh.restart()
+    }
+    onFailed: function(exitCode, stderrText) {
+      root.lastError = elideStatus(stderrText || operatorProcess.lastStdout || I18n.t("tailscale.authorizationFailed"))
+      root.actionStatus = root.lastError
+      actionStatusTimer.restart()
       delayedRefresh.restart()
     }
   }

@@ -165,7 +165,7 @@ Panel {
       return
     }
     volumeSinkRequest = volumeSinkGeneration
-    volumeSinkProc.running = true
+    volumeSinkProc.trigger()
   }
 
   // An idle EasyEffects is resolved through its configured output device, which
@@ -703,42 +703,41 @@ Panel {
     enabled: root.opened && !!root.inputPeakNode
   }
 
-  Process {
+  CommandRunner {
     id: sinkAvailabilityProc
+    label: "audio.sink-availability"
     command: ["omarchy-audio-sink-availability"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.sinkAvailability = Model.parseSinkAvailability(text)
-    }
+    onSucceeded: function(output) { root.sinkAvailability = Model.parseSinkAvailability(output) }
   }
 
-  Process {
+  CommandRunner {
     id: sourceAvailabilityProc
+    label: "audio.source-availability"
     command: ["omarchy-audio-sink-availability", "sources"]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.sourceAvailability = Model.parseSinkAvailability(text)
-    }
+    onSucceeded: function(output) { root.sourceAvailability = Model.parseSinkAvailability(output) }
   }
 
-  Process {
+  CommandRunner {
     id: volumeSinkProc
+    label: "audio.volume-sink"
     // Keep the selected route separate from the sink whose volume it uses.
     command: ["bash", "-c", 'sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]] && printf "%s\\n" "$sink" && exec omarchy-audio-output-sink "$sink"']
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        if (root.volumeSinkRequest !== root.volumeSinkGeneration) return
-        const names = String(text).trim().split("\n")
+    onSucceeded: function(output) {
+      if (root.volumeSinkRequest === root.volumeSinkGeneration) {
+        const names = String(output).trim().split("\n")
         root.selectedSinkName = names[0]
         root.volumeSinkName = names[1] || ""
       }
+      if (root.volumeSinkStale) {
+        root.volumeSinkStale = false
+        Qt.callLater(root.resolveVolumeSink)
+      }
     }
-    onExited: {
-      if (!root.volumeSinkStale) return
-      root.volumeSinkStale = false
-      // Deferred: the process still reports running while it signals exit.
-      Qt.callLater(root.resolveVolumeSink)
+    onFailed: {
+      if (root.volumeSinkStale) {
+        root.volumeSinkStale = false
+        Qt.callLater(root.resolveVolumeSink)
+      }
     }
   }
 
@@ -748,8 +747,8 @@ Panel {
     repeat: true
     triggeredOnStart: true
     onTriggered: {
-      if (!sinkAvailabilityProc.running) sinkAvailabilityProc.running = true
-      if (!sourceAvailabilityProc.running) sourceAvailabilityProc.running = true
+      sinkAvailabilityProc.trigger()
+      sourceAvailabilityProc.trigger()
     }
   }
 
