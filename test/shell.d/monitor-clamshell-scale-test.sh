@@ -294,3 +294,11 @@ omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
 rm -f "$settings_file"
+
+clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
+rm -f "$clamshell_flag"
+OMARCHY_TEST_CLAMSHELL=true OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=false \
+  expect_sync "closed lid skips scale recovery with a connected but inactive external" off - '!scale = ' <<<"$auto_config"
+grep -Fq 'output = "eDP-1", disabled = true' "$clamshell_flag" ||
+  fail "closed lid keeps the internal panel off without an active external"
+pass "closed lid keeps the internal panel off without an active external"
