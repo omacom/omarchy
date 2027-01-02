@@ -935,7 +935,8 @@ func collectCodex(opts CollectOptions) map[string]any {
 
 	limList := sliceOfMaps(rpc["limits"])
 	rec := BaseRecord("codex", "Codex", map[string]any{
-		"ready":         Number(stats["totalSessions"]) > 0 || len(limList) > 0 || len(accounts) > 0,
+		// A business plan can have no limits: there the plan is all a new sign-in has to show.
+		"ready":         Number(stats["totalSessions"]) > 0 || len(limList) > 0 || Str(rpc["tierLabel"]) != "" || len(accounts) > 0,
 		"hasLocalStats": true,
 	})
 	mergeInto(rec, stats)
