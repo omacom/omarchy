@@ -235,7 +235,7 @@ cleanup_update() {
   trap - EXIT HUP INT TERM
   if [[ -n ${pending_log_start:-} ]]; then
     if wait_gui_log_flush; then
-      OMARCHY_UPDATE_LOG_PATH="$update_log_path" omarchy-update-analyze-logs "$pending_log_start" || true
+      OMARCHY_UPDATE_LOG_PATH="$update_log_path" omarchy-update-analyze-logs --fail-only "$pending_log_start" || true
     else
       OMARCHY_UPDATE_LOG_PATH="$update_log_path" omarchy-update-analyze-logs --assume-failed "$pending_log_start" || true
     fi

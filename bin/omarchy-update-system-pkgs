@@ -71,6 +71,9 @@ trap 'rm -f "$errors"' EXIT
 # unconfirmed boot hook (quiet Limine or legacy dev-linked helper) ran in a
 # transaction that reported a failed or killed hook.
 status=0
+if [[ -t 1 || ${OMARCHY_UPDATE_LOGGED:-} == "1" ]]; then
+  printf '\033]1337;omarchy-tx-start\007'
+fi
 {
   LC_ALL=C omarchy-update-pacman -Syu --noconfirm \
     --overwrite '/usr/share/omarchy/*' "${also[@]}" &&

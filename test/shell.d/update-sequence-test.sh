@@ -407,7 +407,7 @@ OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 #   so a later unrelated icon-cache error in deferred stderr does not block reboot.
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
-  "(1/2) Updating linux initcpios..." \
+  $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
   "Building UKI for linux (6.17.1-arch1-1)" \
   "==> Starting build: '6.17.1-arch1-1'" \
   "==> Initcpio image generation successful" \
@@ -416,6 +416,31 @@ printf '%s\n' \
 OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
 [[ ! -e $OMARCHY_SYSTEM_STATE_DIR/initramfs-warning ]] ||
   fail "quiet Limine rebuild (QUIET_MODE=yes) falsely blocked reboot"
+# If the update is interrupted (e.g. SIGTERM) after UKI generation and before
+# installation or error replay finishes, preserve the existing linux warning and
+# fail closed rather than clearing it.
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
+  "Building UKI for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "interrupted buffered transaction before error replay cleared linux or missed failure" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+# Truncating the log mid-replay (between omarchy-stderr-start and omarchy-stderr-end)
+# must also fail closed and keep the existing linux warning.
+printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
+printf '%s\n' \
+  $'\033]1337;omarchy-tx-start\007(1/2) Updating linux initcpios...' \
+  "Building UKI for linux (6.17.1-arch1-1)" \
+  "==> Starting build: '6.17.1-arch1-1'" \
+  "==> Initcpio image generation successful" \
+  $'\033]1337;omarchy-stderr-start\007' >"$test_tmp/analyze.log"
+OMARCHY_BOOT_MODULES="$test_tmp/sb-mods" analyze >/dev/null
+grep -qx '\*' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" && grep -qx 'linux' "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" ||
+  fail "log truncated during error replay cleared linux or missed failure" "$(cat "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning" 2>/dev/null || true)"
+rm -f "$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf 'linux\n' >"$OMARCHY_SYSTEM_STATE_DIR/initramfs-warning"
 printf '%s\n' \
   "(1/2) Updating linux initcpios..." \
@@ -602,6 +627,8 @@ for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-au
   fi
 done
 grep -q '^omarchy-update-analyze-logs ' "$test_tmp/steps" || fail "a failed package upgrade skips the check for initramfs failures"
+[[ $(cat "$test_tmp/steps.analyze-args") == "--fail-only "* ]] ||
+  fail "an aborted package upgrade must run --fail-only so it never clears existing boot warnings" "$(cat "$test_tmp/steps.analyze-args")"
 pass "a blocked package upgrade stops the update before it migrates"
 
 # Repository priority has to be in place before pacman runs. A later migration

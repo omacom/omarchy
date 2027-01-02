@@ -174,17 +174,26 @@ mapfile -t scan_lines < <(
       close(path)
       return kver
     }
-    function record_deferred_error(line,    t) {
+    function fail_unconfirmed_deferred(    t) {
+      if (hooks == 0) hooks = 1
+      failed = 1
+      failed_targets["*"] = 1
+      if (unconfirmed_staged || unconfirmed_both) failed_targets["staged:*"] = 1
+      for (t in unconfirmed_targets) delete succeeded_targets[t]
+    }
+    function record_deferred_error(line) {
       if (!in_deferred_stderr || !unconfirmed_boot_hook) return
       if (line ~ /error: command (failed to execute correctly|terminated by signal [0-9]+)/) {
-        if (hooks == 0) hooks = 1
-        failed = 1
-        failed_targets["*"] = 1
-        if (unconfirmed_staged || unconfirmed_both) failed_targets["staged:*"] = 1
-        for (t in unconfirmed_targets) delete succeeded_targets[t]
+        fail_unconfirmed_deferred()
+      }
+    }
+    function fail_unfinished_tx() {
+      if (unconfirmed_boot_hook && (in_buffered_tx || in_deferred_stderr)) {
+        fail_unconfirmed_deferred()
       }
     }
     function clear_deferred_state() {
+      in_buffered_tx = 0
       in_deferred_stderr = 0
       unconfirmed_boot_hook = 0
       unconfirmed_staged = 0
@@ -262,8 +271,17 @@ mapfile -t scan_lines < <(
       }
     }
     {
+      if (index($0, "\033]1337;omarchy-tx-start\007") > 0) {
+        close_hook()
+        fail_unfinished_tx()
+        clear_deferred_state()
+        in_buffered_tx = 1
+        sub(/^.*\033\]1337;omarchy-tx-start\007/, "")
+        if ($0 == "") next
+      }
       if (index($0, "\033]1337;omarchy-hook-end\007") > 0) {
         close_hook()
+        fail_unfinished_tx()
         clear_deferred_state()
         gsub(/\033\]1337;omarchy-hook-end\007/, "")
         if ($0 == "") next
@@ -451,6 +469,7 @@ mapfile -t scan_lines < <(
     }
     END {
       close_hook()
+      fail_unfinished_tx()
       if (hooks == 0) {
         print "none"
       } else if (failed) {
