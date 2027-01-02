@@ -527,7 +527,7 @@ BarWidget {
 
     function injectProps() {
       var target = indicatorSource.item
-      if (!target) return
+      if (!target || !root) return
       if ("bar" in target) target.bar = root.bar
       if ("moduleName" in target) target.moduleName = indicatorId
       if ("settings" in target) target.settings = indicatorSettings
