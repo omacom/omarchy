@@ -152,4 +152,15 @@ assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
 assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
 assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
 
+const battery = requireFromRoot('shell/plugins/services/battery/BatteryModel.js')
+const wake = { at: now - 30, level: 54, screenOn: true }
+const resumed = battery.recordUsage({ [497 * hour]: { level: 57 } }, null, wake, 90).history
+const midway = { at: now - 15, level: 48, screenOn: true }
+const later = battery.recordUsage(resumed, wake, midway, 90).history
+const active = battery.recordUsage(later, midway, { at: now, level: 42 }, 90).history
+assertDeepEqual(power.usageChart(active, now).columns.slice(21).map(c => c.level), [56, 55, 42], 'power keeps active drain out of the preceding sleep hours')
+
+const legacy = battery.recordUsage({ [500 * hour]: { level: 54 } }, null, { at: now, level: 42 }, 90).history
+assertEqual(legacy[500 * hour].startLevel, 54, 'power keeps the earliest available reading when resuming an hour saved before the upgrade')
+
 JS
