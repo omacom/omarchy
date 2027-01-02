@@ -115,6 +115,19 @@ else
 fi
 rm -f "$test_tmp/cards"
 
+# Another app needs python-gpgme, but no other tray app needs libappindicator.
+mkdir "$test_tmp/dropbox-bin"
+printf '#!/bin/bash\necho "$@" >>"$TEST_TMP/dropped"\n' >"$test_tmp/dropbox-bin/omarchy-pkg-drop"
+printf '#!/bin/bash\n[[ $* == "-Qqt libappindicator" ]]\n' >"$test_tmp/dropbox-bin/pacman"
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/dropbox-bin/dropbox-cli"
+cp "$test_tmp/dropbox-bin/dropbox-cli" "$test_tmp/dropbox-bin/omarchy-plugin-disable"
+chmod +x "$test_tmp/dropbox-bin"/*
+PATH="$test_tmp/dropbox-bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_SUDO=env "$ROOT/bin/omarchy-remove-service-dropbox"
+dropped=$(<"$test_tmp/dropped")
+[[ $dropped == *dropbox* && $dropped == *libappindicator* && $dropped != *python-gpgme* ]] ||
+  fail "Dropbox removal keeps shared Python bindings" "$dropped"
+pass "Dropbox removal keeps shared Python bindings"
+
 # The menu's removals say how they went once, and nothing when dismissed.
 export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
 db="$OMARCHY_PACMAN_ROOT/var/lib/pacman/local"
