@@ -395,9 +395,9 @@ list_hw_executed() {
 }
 
 list_hw_enumerated() {
-  local bin_dir=$1
+  local bin_dir=$1 all_file=${2:-$ROOT/install/hardware/all.sh}
   PATH="$bin_dir:$ROOT/bin:$PATH" OMARCHY_INSTALL="$ROOT/install" \
-    bash -c 'run_logged() { printf "%s\n" "${1#"$OMARCHY_INSTALL"/}"; }; source "$OMARCHY_INSTALL/hardware/all.sh"'
+    bash -c 'run_logged() { printf "%s\n" "${1#"$OMARCHY_INSTALL"/}"; }; source "$1"' bash "$all_file"
 }
 
 hw_x86=$(list_hw_executed "$hw_x86_bin")
@@ -434,6 +434,107 @@ grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_qcom" || fail "Qualcomm exec
 ! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip AMD leaves"
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_qcom" || fail "Qualcomm execution must skip Intel leaves"
 pass "run_logged skips non-matching platform leaves while preserving full image enumeration"
+
+# Declarative # omarchy:platform= headers in install/helpers/logging.sh:
+# valid platforms, `all`, override of legacy table, >15-line limit, and invalid tag warning.
+hdr_install="$test_tmp/hdr-install"
+mkdir -p "$hdr_install/hardware"
+for plat in x86 aarch64 aarch64-apple aarch64-qualcomm aarch64-n1x aarch64-gb10 all; do
+  printf '# omarchy:platform=%s\necho "%s"\n' "$plat" "$plat" >"$hdr_install/hardware/plat-$plat.sh"
+  resolved=$(OMARCHY_INSTALL="$hdr_install" bash -c '
+    source "$1"
+    out=""
+    omarchy_leaf_platform "hardware/plat-$2.sh" out && printf "%s" "$out"
+  ' bash "$ROOT/install/helpers/logging.sh" "$plat")
+  [[ $resolved == "$plat" ]] || fail "omarchy_leaf_platform resolves # omarchy:platform=$plat" "got: $resolved"
+done
+
+# Header overrides the legacy case table (asus-rog.sh is x86 in legacy table).
+printf '# omarchy:platform=all\n' >"$hdr_install/hardware/asus-rog.sh"
+resolved=$(OMARCHY_INSTALL="$hdr_install" bash -c '
+  source "$1"
+  out=""
+  omarchy_leaf_platform "hardware/asus-rog.sh" out && printf "%s" "$out"
+' bash "$ROOT/install/helpers/logging.sh")
+[[ $resolved == "all" ]] || fail "declarative header overrides legacy case table" "got: $resolved"
+
+# # omarchy:platform=all is never skipped on any platform.
+for plat_bin in "$hw_x86_bin" "$hw_n1x_bin" "$hw_qcom_bin"; do
+  if PATH="$plat_bin:$ROOT/bin:$PATH" OMARCHY_INSTALL="$hdr_install" bash -c '
+    source "$1"
+    omarchy_skip_leaf "$OMARCHY_INSTALL/hardware/plat-all.sh"
+  ' bash "$ROOT/install/helpers/logging.sh"; then
+    fail "# omarchy:platform=all must never be skipped"
+  fi
+done
+
+# Header past line 15 is ignored and falls back to legacy case table.
+{
+  for ((i = 1; i <= 15; i++)); do echo "# comment $i"; done
+  echo "# omarchy:platform=aarch64-gb10"
+} >"$hdr_install/hardware/surface.sh"
+resolved=$(OMARCHY_INSTALL="$hdr_install" bash -c '
+  source "$1"
+  out=""
+  omarchy_leaf_platform "hardware/surface.sh" out && printf "%s" "$out"
+' bash "$ROOT/install/helpers/logging.sh")
+[[ $resolved == "x86" ]] || fail "header past line 15 falls back to legacy case table" "got: $resolved"
+
+# Unrecognized platform tag logs a clear warning to stderr and falls back.
+printf '# omarchy:platform=bogus-arch\n' >"$hdr_install/hardware/unknown-tag.sh"
+printf '# omarchy:platform=bogus-arch\n' >"$hdr_install/hardware/framework16.sh"
+warn_err="$test_tmp/hdr-warn.err"
+if OMARCHY_INSTALL="$hdr_install" bash -c '
+  source "$1"
+  out=""
+  omarchy_leaf_platform "hardware/unknown-tag.sh" out
+' bash "$ROOT/install/helpers/logging.sh" 2>"$warn_err"; then
+  fail "unrecognized platform tag on non-legacy script returns 1 (fail-open)"
+fi
+grep -Fq "unrecognized omarchy:platform 'bogus-arch'" "$warn_err" ||
+  fail "unrecognized platform tag logs a warning to stderr" "$(cat "$warn_err")"
+
+resolved=$(OMARCHY_INSTALL="$hdr_install" bash -c '
+  source "$1"
+  out=""
+  omarchy_leaf_platform "hardware/framework16.sh" out && printf "%s" "$out"
+' bash "$ROOT/install/helpers/logging.sh" 2>"$warn_err")
+[[ $resolved == "x86" ]] || fail "unrecognized platform tag falls back to legacy case table" "got: $resolved"
+grep -Fq "unrecognized omarchy:platform 'bogus-arch'" "$warn_err" ||
+  fail "unrecognized platform tag logs warning before legacy fallback" "$(cat "$warn_err")"
+pass "omarchy_leaf_platform resolves declarative headers, warns on invalid tags, and falls back"
+
+# Contract test: every .sh under install/hardware/ is either registered by
+# install/hardware/all.sh or explicitly accounted for as a standalone helper.
+declare -A hw_allowlist=(
+  [hardware/all.sh]=1
+  [hardware/gb10/memory-watermark.sh]=1
+  [hardware/lenovo/start-yoga-slim7x-remoteprocs.sh]=1
+  [hardware/qualcomm/hibernation-drivers.sh]=1
+)
+declare -A hw_in_all=()
+while IFS= read -r rel_leaf; do
+  [[ -n $rel_leaf ]] && hw_in_all[$rel_leaf]=1
+done <<<"$hw_enum"
+
+# Commenting out a run_logged line must drop it from the enumerated set.
+commented_all="$test_tmp/hardware-all-commented.sh"
+sed 's|^[[:space:]]*run_logged "\$OMARCHY_INSTALL/hardware/amd/rocm.sh"|# &|' "$ROOT/install/hardware/all.sh" >"$commented_all"
+hw_commented_enum=$(list_hw_enumerated "$hw_x86_bin" "$commented_all")
+! grep -qx 'hardware/amd/rocm.sh' <<<"$hw_commented_enum" ||
+  fail "commented-out run_logged lines must not be counted as registered hardware steps"
+
+untracked_hw=()
+while IFS= read -r hw_file; do
+  rel_hw=${hw_file#"$ROOT/install/"}
+  if [[ -z ${hw_in_all[$rel_hw]+x} && -z ${hw_allowlist[$rel_hw]+x} ]]; then
+    untracked_hw+=("$rel_hw")
+  fi
+done < <(find "$ROOT/install/hardware" -type f -name '*.sh' | sort)
+
+(( ${#untracked_hw[@]} == 0 )) ||
+  fail "every install/hardware/*.sh must be in install/hardware/all.sh or allowlisted" "${untracked_hw[*]}"
+pass "every install/hardware/*.sh is in install/hardware/all.sh or explicitly accounted for"
 
 # install/hardware/amd/rocm.sh queues ROCm GPU tools only on x86_64 machines with an AMD GPU.
 rocm_pci_amd="$test_tmp/pci-amd"

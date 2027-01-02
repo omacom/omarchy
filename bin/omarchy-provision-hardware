@@ -12,9 +12,10 @@
 # stops the run and the next run resumes at that step. Once the queue is empty
 # the initramfs is rebuilt if any step changed its configuration or asked for
 # the rebuild, and the service is disabled. With nothing deferred this does
-# nothing. A failed step, or a failure to make the pacman keyring the build
-# asked for, exits 75 (it stays queued for the next run); anything else that
-# stops the run, such as an untrusted manifest or queue, exits 1.
+# nothing. A failed step, a failure to make the pacman keyring the build asked
+# for, or a failed pkg-queue / service-queue flush exits 75 (remaining work
+# stays queued for the next run); anything else that stops the run, such as an
+# untrusted manifest or queue, exits 1.
 
 set -euo pipefail
 
@@ -41,10 +42,15 @@ queue_present() {
   [[ -e $omarchy_image_queue || -L $omarchy_image_queue ]]
 }
 
-# Anything left for the first boot: the manifest, a queue, or the keyring an
-# image build asked for, which is owed even when no step was queued.
+pkg_queue_present() {
+  [[ -s $omarchy_image_pkg_queue || -s $omarchy_image_service_queue || -L $omarchy_image_pkg_queue || -L $omarchy_image_service_queue ]]
+}
+
+# Anything left for the first boot: the manifest, a queue, deferred packages or
+# services, or the keyring an image build asked for, which is owed even when no
+# step was queued.
 work_present() {
-  omarchy_image_manifest_present || queue_present || [[ -e $omarchy_image_keyring_request ]]
+  omarchy_image_manifest_present || queue_present || pkg_queue_present || [[ -e $omarchy_image_keyring_request ]]
 }
 
 work_present || exit 0
@@ -121,6 +127,17 @@ if [[ -e $omarchy_image_keyring_request ]]; then
   rm -f "$omarchy_image_keyring_request"
 fi
 
+for queue_file in "$omarchy_image_pkg_queue" "$omarchy_image_service_queue"; do
+  if [[ -e $queue_file || -L $queue_file ]]; then
+    [[ -f $queue_file ]] && omarchy_image_trusted "$queue_file" ||
+      fail "$queue_file is not a root-owned regular file"
+  else
+    (umask 022 && : >"$queue_file") || fail "could not create $queue_file"
+  fi
+done
+export OMARCHY_PKG_QUEUE_FILE=$omarchy_image_pkg_queue
+export OMARCHY_SERVICE_QUEUE_FILE=$omarchy_image_service_queue
+
 while (( ${#remaining[@]} )); do
   step=${remaining[0]}
   [[ $step == install/hardware/*.sh && $step != *..* ]] || fail "Deferred step is not a hardware setup step: $step"
@@ -142,6 +159,15 @@ while (( ${#remaining[@]} )); do
   omarchy_image_write_queue "${remaining[@]}" || fail "could not update $omarchy_image_queue"
 done
 
+if [[ -s $OMARCHY_PKG_QUEUE_FILE || -s $OMARCHY_SERVICE_QUEUE_FILE ]]; then
+  echo "Flushing deferred hardware packages and services"
+  if ! run_logged "$OMARCHY_INSTALL/helpers/flush-packages.sh"; then
+    echo "Error: Deferred hardware package/service flush failed (see $OMARCHY_INSTALL_LOG_FILE); the next run retries it" >&2
+    exit 75
+  fi
+  echo "Deferred hardware packages and services flushed"
+fi
+
 if [[ -e $omarchy_image_boot_rebuild || $(initramfs_inputs) != "$(<"$omarchy_image_initramfs_baseline")" ]]; then
   echo "Rebuilding the initramfs for the deferred hardware setup"
   if [[ $(omarchy-boot-backend) == none ]]; then
@@ -158,7 +184,7 @@ rm -f "$omarchy_image_initramfs_baseline" "$omarchy_image_boot_rebuild"
 # service's start job waits would otherwise fail that job at the next
 # daemon-reload. The emptied queue keeps the unit from running.
 rm -f "$omarchy_image_systemd_dir/multi-user.target.wants/$omarchy_image_unit"
-rm -f "$omarchy_image_queue"
+rm -f "$omarchy_image_queue" "$omarchy_image_pkg_queue" "$omarchy_image_service_queue"
 if (( EUID == 0 )); then
   systemctl daemon-reload 2>/dev/null || true
 fi

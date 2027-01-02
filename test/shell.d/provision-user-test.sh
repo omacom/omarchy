@@ -162,3 +162,44 @@ printf 'disconnected\n' >"$pci_device/drm/card1/card1-HDMI-A-1/status"
 install_cursor_workaround
 grep -q 'no_hardware_cursors = true' "$looknfeel" || fail "nouveau keeps the workaround for an unplugged display connector"
 pass "nouveau keeps the workaround for an unplugged display connector"
+
+# omarchy-provision-user respects omarchy_skip_leaf() platform filtering and
+# emits structured log messages even when OMARCHY_INSTALL_LOG_FILE is unset.
+plat_install="$test_tmp/platform-install"
+plat_bin="$test_tmp/platform-x86-bin"
+plat_home="$test_tmp/platform-home"
+plat_markers="$test_tmp/platform-markers"
+mkdir -p "$plat_install/user/hardware/qualcomm" "$plat_bin" "$plat_home" "$plat_markers"
+printf '#!/bin/bash\n[[ ${1:-} == -m ]] && { echo x86_64; exit 0; }\nexec /usr/bin/uname "$@"\n' >"$plat_bin/uname"
+chmod +x "$plat_bin/uname"
+
+cat >"$plat_install/user/hardware/matching-x86.sh" <<SH
+# omarchy:platform=x86
+touch "$plat_markers/matching-x86"
+SH
+cat >"$plat_install/user/hardware/skipped-qcom.sh" <<SH
+# omarchy:platform=aarch64-qualcomm
+touch "$plat_markers/skipped-qcom"
+SH
+cat >"$plat_install/user/hardware/qualcomm/video-decode.sh" <<SH
+touch "$plat_markers/legacy-qcom"
+SH
+cat >"$plat_install/user/all.sh" <<'SH'
+run_logged "$OMARCHY_INSTALL/user/hardware/matching-x86.sh"
+run_logged "$OMARCHY_INSTALL/user/hardware/skipped-qcom.sh"
+run_logged "$OMARCHY_INSTALL/user/hardware/qualcomm/video-decode.sh"
+SH
+
+plat_out=$(env -u OMARCHY_INSTALL_LOG_FILE HOME="$plat_home" PATH="$plat_bin:$mock_bin:$ROOT/bin:$PATH" \
+  OMARCHY_PATH="$ROOT" OMARCHY_INSTALL="$plat_install" \
+  bash "$ROOT/bin/omarchy-provision-user" --force) ||
+  fail "omarchy-provision-user runs with OMARCHY_INSTALL_LOG_FILE unset"
+
+[[ -f $plat_markers/matching-x86 ]] || fail "omarchy-provision-user runs matching platform leaves without log file"
+[[ ! -e $plat_markers/skipped-qcom ]] || fail "omarchy-provision-user skips header-tagged non-matching platform leaves without log file"
+[[ ! -e $plat_markers/legacy-qcom ]] || fail "omarchy-provision-user skips legacy non-matching platform leaves without log file"
+grep -Fq "Starting: $plat_install/user/hardware/matching-x86.sh" <<<"$plat_out" ||
+  fail "omarchy-provision-user emits structured Starting log line to stdout" "$plat_out"
+grep -Fq "Completed: $plat_install/user/hardware/matching-x86.sh" <<<"$plat_out" ||
+  fail "omarchy-provision-user emits structured Completed log line to stdout" "$plat_out"
+pass "omarchy-provision-user filters platform leaves and logs cleanly without OMARCHY_INSTALL_LOG_FILE"

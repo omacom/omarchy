@@ -72,12 +72,23 @@ if (( first_install )) && [[ $OMARCHY_SETUP_CONTEXT == "runtime" ]]; then
   export OMARCHY_SETUP_CONTEXT=iso-chroot
 fi
 
-if [[ -n ${OMARCHY_INSTALL_LOG_FILE:-} && -f $OMARCHY_INSTALL/helpers/logging.sh ]]; then
+if [[ -f $OMARCHY_INSTALL/helpers/logging.sh ]]; then
   source "$OMARCHY_INSTALL/helpers/logging.sh"
+elif [[ -f $OMARCHY_PATH/install/helpers/logging.sh ]]; then
+  source "$OMARCHY_PATH/install/helpers/logging.sh"
 else
   run_logged() {
-    local script="$1"
-    bash -eE -c 'source "$1"' bash "$script"
+    local script="$1" ts exit_code=0
+    printf -v ts '%(%Y-%m-%d %H:%M:%S)T' -1
+    echo "[$ts] Starting: $script"
+    bash -eE -c 'source "$1"' bash "$script" </dev/null 2>&1 || exit_code=$?
+    printf -v ts '%(%Y-%m-%d %H:%M:%S)T' -1
+    if (( exit_code == 0 )); then
+      echo "[$ts] Completed: $script"
+    else
+      echo "[$ts] Failed: $script (exit code: $exit_code)"
+    fi
+    return "$exit_code"
   }
 fi
 

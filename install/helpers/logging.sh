@@ -46,9 +46,42 @@ stop_install_log() {
 }
 
 omarchy_leaf_platform() {
+  local rel="$1"
   local -n _platform_out="$2"
+  local script_file="" line="" declared=""
+  local line_num=0
 
-  case "$1" in
+  if [[ -f $rel ]]; then
+    script_file=$rel
+    if [[ -n ${OMARCHY_INSTALL:-} ]]; then
+      rel="${rel#"${OMARCHY_INSTALL%/}/"}"
+    fi
+  elif [[ -n ${OMARCHY_INSTALL:-} && -f ${OMARCHY_INSTALL%/}/$rel ]]; then
+    script_file="${OMARCHY_INSTALL%/}/$rel"
+  fi
+
+  if [[ -n $script_file && -r $script_file ]]; then
+    while (( line_num < 15 )) && { IFS= read -r line || [[ -n $line ]]; }; do
+      (( line_num += 1 ))
+      if [[ $line =~ ^[[:space:]]*#[[:space:]]*omarchy:platform=(.*)$ ]]; then
+        declared=${BASH_REMATCH[1]}
+        declared=${declared#"${declared%%[![:space:]]*}"}
+        declared=${declared%"${declared##*[![:space:]]}"}
+        case "$declared" in
+          x86 | aarch64 | aarch64-apple | aarch64-qualcomm | aarch64-n1x | aarch64-gb10 | all)
+            _platform_out=$declared
+            return 0
+            ;;
+          *)
+            echo "Warning: unrecognized omarchy:platform '$declared' in $script_file" >&2
+            break
+            ;;
+        esac
+      fi
+    done <"$script_file"
+  fi
+
+  case "$rel" in
     hardware/amd/* | \
       hardware/intel/* | \
       hardware/apple/* | \
@@ -159,6 +192,7 @@ omarchy_skip_leaf() {
   local required=""
 
   omarchy_leaf_platform "$rel" required || return 1
+  [[ $required == "all" ]] && return 1
 
   if [[ -z ${_omarchy_hw_platform:-} ]]; then
     if ! omarchy-hw-aarch64; then
