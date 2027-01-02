@@ -46,6 +46,7 @@ function layoutBriefs(text) {
 // The widget sits between fixed neighbours on the bar and has no room to grow.
 function shortLabel(description, briefs) {
   if (!description) return ""
+  if (/dvorak/i.test(description)) return "DV"
 
   // A description like "constructor" reaches an inherited member rather than a
   // brief, so take the lookup only when it hands back the string it promises.
@@ -83,7 +84,7 @@ function eventKeyboardName(event) {
 //
 // Missing a name here costs the accuracy the seat had before, never a keyboard:
 // anything unrecognised stays in the list.
-var UNTYPED_KEYBOARDS = /^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus)|(-wmi-hotkeys|-wireless-radio-control)(-\d+)?$/
+var UNTYPED_KEYBOARDS = /^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus|yubico-)|(-wmi-hotkeys|-wireless-radio-control)(-\d+)?$/
 
 function isTypedKeyboard(name) {
   return !UNTYPED_KEYBOARDS.test(String(name || ""))
