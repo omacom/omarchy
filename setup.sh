@@ -154,22 +154,27 @@ if [[ $WSL -eq 1 ]]; then
 fi
 
 # --- download (atomic: .part then mv; trap cleans up on interrupt) ---
-# /tmp is often RAM-backed (tmpfs) and can't hold the ~6.4 GiB ISO; fall back to a
-# disk-backed location when there isn't enough room.
+# /tmp is often RAM-backed (tmpfs) and can't hold the ~6.4 GiB ISO. Choose a
+# location: an already-cached ISO wins, else the first dir with enough room.
 TMP="${TMPDIR:-/tmp}"; TMP="${TMP%/}"
-NEED_KB=7340032
-free_kb="$(df -Pk "$TMP" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
-if [[ -n "$free_kb" ]] && [[ "$free_kb" -lt "$NEED_KB" ]]; then
-  for alt in "${HOME:-}" /var/tmp "$PWD"; do
-    [[ -n "$alt" && -d "$alt" ]] || continue
-    alt_kb="$(df -Pk "$alt" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
-    if [[ -n "$alt_kb" ]] && [[ "$alt_kb" -ge "$NEED_KB" ]]; then
-      echo "note: $TMP has only $(( free_kb / 1024 )) MiB free; using $alt instead." >&2
-      TMP="$alt"; break
-    fi
-  done
-fi
 ISO="$TMP/omarchy-${VERSION}-${KIND}.iso"
+if [[ ! -f "$ISO" ]]; then
+  NEED_KB=7340032
+  free_kb="$(df -Pk "$TMP" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+  if [[ -z "$free_kb" || "$free_kb" -lt "$NEED_KB" ]]; then
+    for alt in "${HOME:-}" /var/tmp "$PWD"; do
+      [[ -n "$alt" && -d "$alt" && "$alt" != "$TMP" ]] || continue
+      if [[ -f "$alt/omarchy-${VERSION}-${KIND}.iso" ]]; then
+        TMP="$alt"; ISO="$TMP/omarchy-${VERSION}-${KIND}.iso"; break
+      fi
+      alt_kb="$(df -Pk "$alt" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+      if [[ -n "$alt_kb" ]] && [[ "$alt_kb" -ge "$NEED_KB" ]]; then
+        echo "note: $TMP has only $(( free_kb / 1024 )) MiB free; using $alt instead." >&2
+        TMP="$alt"; ISO="$TMP/omarchy-${VERSION}-${KIND}.iso"; break
+      fi
+    done
+  fi
+fi
 PART="${ISO}.part"
 trap 'rm -f "$PART"' EXIT INT
 if [[ ! -f "$ISO" ]]; then
@@ -285,6 +290,10 @@ else
   for part in "$DEVICE"[0-9]*; do
     [[ -e "$part" ]] && $SUDO umount "$part" 2>/dev/null || true
   done
+  # warn if a partition is still mounted (a busy filesystem would be corrupted)
+  if lsblk -ln -o MOUNTPOINT "$DEVICE" 2>/dev/null | grep -q .; then
+    echo "warning: partitions of $DEVICE are still mounted — the write may corrupt them." >&2
+  fi
 fi
 echo "Writing ISO to $RAW (takes a few minutes; on macOS press Ctrl-T for progress)..."
 if [[ $OS == Linux ]]; then

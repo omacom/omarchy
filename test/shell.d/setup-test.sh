@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# tests/test-setup.sh — mock-based harness for setup.sh branch logic.
+# test/shell.d/setup-test.sh — mock-based harness for setup.sh branch logic.
 # Shims external commands (uname/sysctl/diskutil/lsblk/curl/sha256sum/shasum/dd/sudo/udisksctl/eject)
-# so every scenario is asserted without real disk I/O. Run: bash tests/test-setup.sh
+# so every scenario is asserted without real disk I/O. Run: bash test/shell.d/setup-test.sh
 set -u
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TMP="$(mktemp -d)"
 MOCKS="$TMP/mocks"
 mkdir -p "$MOCKS"
@@ -67,9 +67,17 @@ cat > "$MOCKS/eject" <<'SH'
 #!/usr/bin/env bash
 echo "eject-mock: $*"
 SH
+cat > "$MOCKS/df" <<'SH'
+#!/usr/bin/env bash
+# Always report ample free space so setup.sh's tmpfs fallback never fires in tests
+# (and never inspects or writes to the real $HOME).
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/fake 999999999 1 999999998 1% /"
+SH
 chmod +x "$MOCKS"/*
 export PATH="$MOCKS:$PATH"
 export TMPDIR="$TMP"
+export HOME="$TMP"
 
 # Mock device nodes: real files so the device-node existence check passes.
 touch "$TMP/disk4" "$TMP/disk5"
