@@ -284,6 +284,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: root.inputLabel
+    active: KeyboardLayoutModel.isSecondaryInput(root.inputState, root.layoutIndex, root.layoutCount)
     fontSize: Style.font.caption
     horizontalMargin: 6
     tooltipText: KeyboardLayoutModel.inputTooltip(root.inputState, root.layoutFull, root.multipleLayouts)

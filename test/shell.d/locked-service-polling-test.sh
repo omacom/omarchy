@@ -59,6 +59,8 @@ if [[ $* == "-j devices" ]]; then
   flock -u 9
   if [[ $mode == "settled" ]]; then
     printf '{"keyboards":[{"name":"at-translated-set-2-keyboard","main":true,"layout":"us","active_keymap":"English (US)","active_layout_index":0}]}\n'
+  elif [[ $mode == layout:* ]]; then
+    printf '{"keyboards":[{"name":"at-translated-set-2-keyboard","main":true,"layout":"us,dk","active_keymap":"Danish","active_layout_index":%d}]}\n' "${mode#layout:}"
   else
     printf '{}\n'
   fi
@@ -89,7 +91,7 @@ OMARCHY_QML_TEST_UPDATE_GATE="$update_gate" \
 OMARCHY_QML_TEST_HYPRCTL_CALLS="$hyprctl_calls" \
 OMARCHY_QML_TEST_HYPRCTL_MODE="$hyprctl_mode" \
   run_qml_fixture locked-service-polling \
-  "system-update, notifications, and keyboard-layout pause timers and polling while locked or hidden" \
+  "system-update, notifications, and keyboard-layout pause while locked or hidden, and a secondary layout is highlighted" \
   Ui Commons
 
 unset -f quickshell 2>/dev/null || true

@@ -128,6 +128,19 @@ function showIndicator(layoutLabel, multipleLayouts, multipleInputs) {
   return multipleInputs || (layoutLabel !== "" && multipleLayouts)
 }
 
+// Whether typing has left the input it starts on: the first layout, or for a
+// composition engine the direct input that Super + I counts as the first stop.
+// The engine is asked first because its glyph is what the label shows then.
+function isSecondaryInput(state, index, count) {
+  var current = (state && state.current) || ""
+  if (current && current.indexOf("keyboard-") !== 0) {
+    var methods = state.methods || []
+    var primary = methods.find(function (method) { return method.indexOf("keyboard-") === 0 }) || methods[0]
+    return methods.length > 1 && current !== primary
+  }
+  return count > 1 && index > 0
+}
+
 function layoutIndex(keyboard) {
   return (keyboard && keyboard.active_layout_index) || 0
 }
@@ -135,6 +148,7 @@ function layoutIndex(keyboard) {
 if (typeof module !== "undefined") {
   module.exports = {
     eventKeyboardName: eventKeyboardName,
+    isSecondaryInput: isSecondaryInput,
     isTypedKeyboard: isTypedKeyboard,
     layoutBriefs: layoutBriefs,
     selectKeyboard: selectKeyboard,

@@ -27,6 +27,17 @@ assertEqual(model.showIndicator('EN', true, false), true, 'multiple keyboard lay
 assertEqual(model.showIndicator('FR', true, false), true, 'French and English layouts stay available')
 assertEqual(model.inputTooltip({ methods: ['keyboard-fr'] }, 'French', true), 'French · Super + I', 'multiple layouts advertise their switching shortcut')
 
+assertEqual(model.isSecondaryInput({}, 0, 1), false, 'a single layout is never highlighted')
+assertEqual(model.isSecondaryInput({}, 1, 1), false, 'an index left over from a removed layout is not highlighted')
+assertEqual(model.isSecondaryInput({}, 0, 3), false, 'the first layout is not highlighted')
+assertEqual(model.isSecondaryInput({}, 1, 3), true, 'the second layout is highlighted')
+assertEqual(model.isSecondaryInput({}, 2, 3), true, 'the third layout is highlighted')
+assertEqual(model.isSecondaryInput(japanese, 0, 1), true, 'a composition engine is highlighted')
+assertEqual(model.isSecondaryInput({ ...japanese, methods: ['mozc', 'keyboard-us'] }, 0, 1), true, 'direct input stays the first stop when an engine is listed ahead of it')
+assertEqual(model.isSecondaryInput({ ...japanese, current: 'keyboard-us' }, 0, 1), false, 'direct input on the first layout is not highlighted')
+assertEqual(model.isSecondaryInput({ ...japanese, current: 'keyboard-us' }, 1, 2), true, 'direct input on the second layout is highlighted')
+assertEqual(model.isSecondaryInput({ methods: ['hangul'], current: 'hangul' }, 0, 1), false, 'a lone engine is not highlighted')
+
 // Trimmed from xkbcli list, keeping the format of every section it prints,
 // including the options nested under an option group: those quote their
 // description and print an empty brief, one indent deeper than a layout's.
