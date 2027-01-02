@@ -83,6 +83,13 @@ OUT
     "volume": {"front-left": {"value_percent": "100%"}}
   },
   {
+    "index": 4,
+    "name": "effect_output.smart_boost",
+    "properties": {"filter.smart": "TRUE"},
+    "ports": [],
+    "volume": {"front-left": {"value_percent": "100%"}}
+  },
+  {
     "index": 2,
     "name": "alsa_output.headphones",
     "description": "Studio\\DAC Headphones",
@@ -274,6 +281,11 @@ Source #1103
 		filter.smart.name = "smart-mic"
 	Formats:
 		pcm
+Source #1105
+	Name: effect_output.selectable
+	Properties:
+		filter.smart = "true"
+		filter.smart.targetable = "1"
 Source #1104
 	Name: effect_output.targetable_smart_mic
 	Properties:
@@ -297,7 +309,7 @@ Sink #58
 OUT
 
 : >"$CALLS"
-expected=$'alsa_input.pci-0000_00_1f.3.analog-stereo\t0\neasyeffects_source\t1\neffect_output.mic-filter\t1\neffect_output.smart_mic\t0\neffect_output.targetable_smart_mic\t1'
+expected=$'alsa_input.pci-0000_00_1f.3.analog-stereo\t0\neasyeffects_source\t1\neffect_output.mic-filter\t1\neffect_output.smart_mic\t0\neffect_output.selectable\t1\neffect_output.targetable_smart_mic\t1'
 actual=$(omarchy-audio-sink-availability sources)
 [[ $actual == "$expected" ]] || fail 'source availability hides unplugged jacks and non-targetable smart filters' "$actual"
 grep -qx 'C pactl list sources' "$CALLS" || fail 'source availability reads pactl in the C locale' "$(calls)"
