@@ -10,7 +10,10 @@ check_failed=0
 if [[ $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
   upstream=$(git -C "$OMARCHY_PATH" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
   if [[ -n $upstream ]]; then
-    if ! GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet 2>/dev/null; then
+    # Fetch the tracking branch's remote explicitly, the same source selection
+    # omarchy-update-dev pulls from, so the notice matches the update it predicts.
+    remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "$(git -C "$OMARCHY_PATH" symbolic-ref -q HEAD)" 2>/dev/null || true)
+    if ! GIT_TERMINAL_PROMPT=0 timeout 10 git -C "$OMARCHY_PATH" fetch --quiet ${remote:+"$remote"} 2>/dev/null; then
       check_failed=1
     fi
 

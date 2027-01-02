@@ -68,19 +68,9 @@ case "$1" in
   fetch)
     [[ ${TEST_GIT_FETCH:-ok} == "ok" ]]
     ;;
-  remote)
-    case "$2" in
-      get-url)
-        [[ ${TEST_GIT_UPSTREAM_REMOTE:-none} == "upstream" ]] && echo "https://example.invalid/omarchy.git"
-        ;;
-      set-head)
-        [[ ${TEST_GIT_SET_HEAD:-ok} == "ok" ]]
-        ;;
-    esac
-    ;;
   symbolic-ref)
-    [[ -n ${TEST_GIT_REMOTE_HEAD:-} ]] || exit 1
-    echo "$TEST_GIT_REMOTE_HEAD"
+    [[ ${2:-} == "-q" && ${3:-} == "HEAD" ]] || exit 1
+    echo "refs/heads/quattro"
     ;;
   for-each-ref)
     echo "${TEST_GIT_FETCH_REMOTE:-origin}"
@@ -211,6 +201,25 @@ grep -Fx 'omarchy-dev-checkout 2 new commits on origin/quattro' "$stdout" >/dev/
 grep -Fx -- "-C $test_tmp/checkout fetch --quiet origin" "$git_log" >/dev/null ||
   fail "update checker fetches the dev checkout upstream" "$(cat "$git_log")"
 pass "update checker detects new commits in the dev checkout"
+
+: >"$git_log"
+if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=none \
+  TEST_INSTALLED_PACKAGE=none \
+  TEST_OMARCHY_PATH="$test_tmp/checkout" \
+  TEST_GIT_UPSTREAM=upstream/quattro \
+  TEST_GIT_FETCH_REMOTE=upstream \
+  TEST_GIT_BEHIND=1; then
+  status=0
+else
+  status=$?
+fi
+[[ $status -eq 0 ]] || fail "update checker exits successfully when the tracking remote has commits"
+grep -Fx 'omarchy-dev-checkout 1 new commit on upstream/quattro' "$stdout" >/dev/null ||
+  fail "update checker reports commits on the tracking remote" "$(cat "$stdout")"
+grep -Fx -- "-C $test_tmp/checkout fetch --quiet upstream" "$git_log" >/dev/null ||
+  fail "update checker fetches the tracking branch's remote explicitly" "$(cat "$git_log")"
+pass "update checker fetches the dev checkout's tracking remote"
 
 if capture_checker "$stdout" "$stderr" \
   TEST_CHECKUPDATES=none \
